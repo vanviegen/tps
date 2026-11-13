@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.6.1
+
+- Fixes: an agent showing the user a text is reminded to clear it once it no
+  longer applies.
+
 ## 0.6.0
 
 - The dashboard runs on macOS, with its projects on Linux hosts over SSH;

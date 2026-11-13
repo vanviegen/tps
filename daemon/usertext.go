@@ -24,7 +24,11 @@ func (st *guestTool) showUserText(args []string) error {
 		}
 		return nil
 	}
-	return writeAtomic(file, []byte(text), 0o644)
+	if err := writeAtomic(file, []byte(text), 0o644); err != nil {
+		return err
+	}
+	os.Stdout.WriteString("Shown. Run '/tps/guest-tool show-user-text' to clear it once it is no longer relevant.\n")
+	return nil
 }
 
 // syncUserTextL publishes the text the container shows the user, if any.
