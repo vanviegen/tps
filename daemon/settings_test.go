@@ -68,7 +68,7 @@ func TestSuggestSettings(t *testing.T) {
 	}
 	answered := make(chan int)
 	go func() {
-		answered <- st.settings([]string{"suggest", `{"name": "Renamed", "autoDeploy": true, "seeds": ["node_modules/", " "], "defaults": {"onReady": "merge"}}`})
+		answered <- st.settings([]string{"suggest", `{"name": "Renamed", "seeds": ["node_modules/", " "], "defaults": {"onReady": "merge", "onMerge": "deploy"}}`})
 	}()
 	for task.info.Suggestion == nil {
 		time.Sleep(50 * time.Millisecond)
@@ -84,8 +84,8 @@ func TestSuggestSettings(t *testing.T) {
 		t.Errorf("an accepted suggestion exits %d", code)
 	}
 	info := task.p.info
-	if info.Name != "Renamed" || !info.AutoDeploy || !reflect.DeepEqual(info.Seeds, []string{"node_modules"}) || len(info.Mounts) != 1 || info.Defaults.OnReady != AnswerMerge {
-		t.Errorf("accepted into %q, %v, %q, %v, %q", info.Name, info.AutoDeploy, info.Seeds, info.Mounts, info.Defaults.OnReady)
+	if info.Name != "Renamed" || info.Defaults.OnMerge != AnswerDeploy || !reflect.DeepEqual(info.Seeds, []string{"node_modules"}) || len(info.Mounts) != 1 || info.Defaults.OnReady != AnswerMerge {
+		t.Errorf("accepted into %q, %v, %q, %v, %q", info.Name, info.Defaults.OnMerge, info.Seeds, info.Mounts, info.Defaults.OnReady)
 	}
 	if len(task.info.Pending) != 0 {
 		t.Errorf("the agent is told what it waited to hear: %v", task.info.Pending)
@@ -95,11 +95,11 @@ func TestSuggestSettings(t *testing.T) {
 	}
 
 	// The tool gave up: what it leaves behind is the suggestion in the task.
-	task.info.Suggestion = map[string]any{"autoDeploy": false}
+	task.info.Suggestion = map[string]any{"name": "Rejected"}
 	if err := task.AnswerSuggestion(false); err != nil {
 		t.Fatal(err)
 	}
-	if !info.AutoDeploy || len(task.info.Pending) != 1 || task.info.Pending[0].Key != "settings" {
-		t.Errorf("a late rejection: autoDeploy %v, told %v", info.AutoDeploy, task.info.Pending)
+	if info.Name != "Renamed" || len(task.info.Pending) != 1 || task.info.Pending[0].Key != "settings" {
+		t.Errorf("a late rejection: named %q, told %v", info.Name, task.info.Pending)
 	}
 }

@@ -207,10 +207,10 @@ export default [
 		await d.zoom(accept, { pad: 120, max: 1.8 });
 		await d.highlight(accept.locator('button').nth(1));
 		await d.page.waitForTimeout(1500);
-		const deploy = dialog.getByText('Deploy after every merge');
+		const deploy = dialog.locator('.s-field', { hasText: 'On merge' }).last();
 		await deploy.scrollIntoViewIfNeeded();
 		await d.zoom(deploy, { pad: 120, max: 1.8 });
-		await d.highlight(deploy);
+		await d.highlight(deploy.locator('button').nth(1));
 		await d.page.waitForTimeout(1500);
 		await d.press('Escape');
 		await d.zoom(await d.card(1), { max: 2 });

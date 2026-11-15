@@ -1,7 +1,10 @@
 # Changelog
 
-## 0.6.1
+## 0.7.0
 
+- Each task says whether its merge deploys ("On merge", beside "On review
+  accept", also in the menu of a queued card), in place of the project's
+  "Deploy after every merge", which becomes the default for its tasks.
 - Fixes: an agent showing the user a text is reminded to clear it once it no
   longer applies.
 

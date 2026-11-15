@@ -108,11 +108,11 @@ func TestLoopBackWanted(t *testing.T) {
 // A task says what becomes of finished work, and says nothing until it does.
 func TestAnswers(t *testing.T) {
 	task, _ := testTask(t)
-	if task.onReadyL() != AnswerReview || task.onAcceptL() != AnswerHuman {
+	if task.onReadyL() != AnswerReview || task.onAcceptL() != AnswerHuman || task.onMergeL() != AnswerNone {
 		t.Error("a task that says nothing has its work read over and then waits for its user")
 	}
-	task.applyL(map[string]any{"onReady": "merge", "onAccept": "merge", "reviewLoops": "2"})
-	if task.onReadyL() != AnswerMerge || task.onAcceptL() != AnswerMerge || reviewLoops(task.info.ReviewLoops) != 2 {
+	task.applyL(map[string]any{"onReady": "merge", "onAccept": "merge", "onMerge": "deploy", "reviewLoops": "2"})
+	if task.onReadyL() != AnswerMerge || task.onAcceptL() != AnswerMerge || task.onMergeL() != AnswerDeploy || reviewLoops(task.info.ReviewLoops) != 2 {
 		t.Errorf("the answers a dashboard sends: %+v", task.info)
 	}
 	task.applyL(map[string]any{"onReady": "review"})

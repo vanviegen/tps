@@ -352,7 +352,6 @@ function projectSettingsDialog(pid: string, $p: any): void {
 			}),
 		});
 		drawColorField(pid, $p);
-		drawDeployFields($p, save);
 		drawMounts($p, save);
 		drawSeeds($p, save);
 		// A section of its own, so what it is about is not mistaken for more of the
@@ -373,21 +372,6 @@ function drawSection(title: string, help: string, content: () => void): void {
 		A('h3 m:0 mt:$2 font-size:1em text=', title);
 		A('p.s-help m:0 text=', help);
 		content();
-	});
-}
-
-/**
- * How the project is deployed: shown before Containerfile.dev says how, so it
- * can be settled before an agent is asked to set deploys up.
- */
-function drawDeployFields($p: any, save: (patch: object) => void): void {
-	drawSection('Deploy', 'A LABEL tps.deploy line in Containerfile.dev declares how this project is deployed (ask an agent to set it up). TPS runs that on the default branch, in a container of its own.', () => {
-		S.checkbox({
-			label: 'Deploy after every merge',
-			help: 'Otherwise when you press Deploy. Merged work then runs with the files below without anyone pressing anything, including work merged by an agent.',
-			checked: A.peek($p, 'autoDeploy'),
-			change: (e: Event) => save({ autoDeploy: (e.target as HTMLInputElement).checked }),
-		});
 	});
 }
 

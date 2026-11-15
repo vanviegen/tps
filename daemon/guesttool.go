@@ -90,13 +90,12 @@ Other commands:
                            they have not answered by then exits 124.
 
   settings                 Print the project's settings as JSON: name, color,
-                           autoDeploy (whether every merge deploys), mounts
-                           (the host's files its containers get: path, write,
-                           allTasks), seeds (paths in the project's own
+                           mounts (the host's files its containers get: path,
+                           write, allTasks), seeds (paths in the project's own
                            checkout that git ignores, such as node_modules or a
                            build's output, which a new workspace starts with,
                            copied) and defaults (what a new task's settings
-                           start as).
+                           start as, onMerge saying whether its merge deploys).
   settings suggest <json>  Suggest a change to them, in the same shape: the
                            fields given replace the project's (a field of
                            defaults the default it names), the rest stay. The

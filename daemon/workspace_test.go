@@ -852,7 +852,7 @@ func TestMergeAndContinue(t *testing.T) {
 	p.info.NextTask = 2 // past the task's own tid
 	task.info.OnReady = AnswerHuman
 	commitUpstream(t, origin, "deploy", map[string]string{containerfile: "FROM scratch\nLABEL tps.deploy=\"./ship\"\n"})
-	p.info.AutoDeploy = true
+	task.info.OnMerge = AnswerDeploy
 	p.deploying = true // the deploy after the merge waits for one that is not running
 	before := gitRun(t, origin, "rev-parse", "main")
 	if err := task.ensureWorkspace(); err != nil {

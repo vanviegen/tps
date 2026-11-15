@@ -11,7 +11,7 @@ import (
 // the project's deploy task (see jobs.go): the tip, or the one a task was
 // merged as — which deploys that task and every one merged before it, and
 // takes back those merged after it where they were deployed. It runs when the
-// user asks, and after every merge where the project says so (AutoDeploy). A
+// user asks, and after the merge of a task set to (OnMerge, see landed). A
 // deploy needs what the host has and the image does not: the host's files the
 // project's settings name for the deploy are mounted into that task's
 // container alone (see Task.mountsL). Where the last deploy is
@@ -39,16 +39,6 @@ func (p *Project) Deploy(commit string) error {
 		go p.runDeploy()
 	}
 	return nil
-}
-
-// deployAfterMerge deploys what was just merged, where the project says so.
-func (p *Project) deployAfterMerge() {
-	p.m.mu.Lock()
-	auto := p.info.AutoDeploy
-	p.m.mu.Unlock()
-	if auto {
-		_ = p.Deploy("")
-	}
 }
 
 // runDeploy deploys what is wanted, until nothing is: a deploy asked for

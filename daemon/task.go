@@ -72,15 +72,18 @@ const (
 	AnswerHuman  Answer = "human"  // assign the task to the user
 	AnswerMerge  Answer = "merge"  // merge it, with the commit message the agent wrote
 	AnswerReview Answer = "review" // have a second agent read the work over first
+	AnswerNone   Answer = "none"   // leave merged work be
+	AnswerDeploy Answer = "deploy" // deploy the branch once the work is merged
 )
 
 // What a task that says nothing does: work an agent calls finished is read
 // over before anyone is asked to look at it, a review asking for changes sends
 // the work back to the agent once, and what a review makes of it after that is
-// the user's to act on.
+// the user's to act on, and merged work waits for the user to deploy it.
 const (
 	defaultOnReady     = AnswerReview
 	defaultOnAccept    = AnswerHuman
+	defaultOnMerge     = AnswerNone
 	defaultReviewLoops = 1
 )
 
@@ -106,6 +109,7 @@ type TaskInfo struct {
 	Effort        string         `json:"effort,omitempty"`       // claude's --effort; empty or "default" is claude's own
 	OnReady       Answer         `json:"onReady,omitempty"`      // what becomes of work the agent reports ready (see review.go)
 	OnAccept      Answer         `json:"onAccept,omitempty"`     // and of work a review accepts
+	OnMerge       Answer         `json:"onMerge,omitempty"`      // and what follows the merge (see deploy.go)
 	ReviewLoops   *int           `json:"reviewLoops,omitempty"`  // how often a review asking for changes may send the work back to the agent; nil is defaultReviewLoops
 	ReviewLoop    int            `json:"reviewLoop,omitempty"`   // how often it has, since the user last said something
 	ReviewModel   string         `json:"reviewModel,omitempty"`  // the model the reviewer runs on; empty is the task's own model
@@ -267,10 +271,11 @@ var errNoWorkspace = errors.New("The task has no workspace: it is still in Plan,
 // it reporting that the task's repo is not a repository.
 func (t *Task) hasWorkspace() bool { return exists(filepath.Join(t.repoDir(), ".git")) }
 
-// onReadyL and onAcceptL: what this task does with work the agent reports
-// ready, and with work a review accepts.
+// onReadyL, onAcceptL and onMergeL: what this task does with work the agent
+// reports ready, with work a review accepts, and once its work is merged.
 func (t *Task) onReadyL() Answer  { return cmp.Or(t.info.OnReady, defaultOnReady) }
 func (t *Task) onAcceptL() Answer { return cmp.Or(t.info.OnAccept, defaultOnAccept) }
+func (t *Task) onMergeL() Answer  { return cmp.Or(t.info.OnMerge, defaultOnMerge) }
 
 // reviewLoops: how often a loop-back limit lets a review send the work back.
 func reviewLoops(loops *int) int {
@@ -372,6 +377,7 @@ func (t *Task) publishL() {
 	t.pubL("effort", orNil(t.info.Effort))
 	t.pubL("onReady", string(t.onReadyL()))
 	t.pubL("onAccept", string(t.onAcceptL()))
+	t.pubL("onMerge", string(t.onMergeL()))
 	if prompt := t.systemPromptL(); prompt != systemPrompt { // the host's (see server.go)
 		t.pubL("agentPrompt", prompt)
 	} else {
@@ -765,6 +771,9 @@ func (t *Task) applyL(partial map[string]any) {
 	}
 	if answer, ok := parseAnswer(partial["onAccept"], AnswerHuman, AnswerMerge); ok {
 		t.info.OnAccept = answer
+	}
+	if answer, ok := parseAnswer(partial["onMerge"], AnswerNone, AnswerDeploy); ok {
+		t.info.OnMerge = answer
 	}
 	if loops, ok := parseLoops(partial["reviewLoops"]); ok {
 		t.info.ReviewLoops = &loops
@@ -1612,7 +1621,7 @@ func hasWork(repo string) (bool, error) {
 // landed finishes a task whose work is on the branch now, as commit (or that
 // had none to put there): it is Done, and its workspace is gone. An agent that
 // ended on merge-and-continue is sent back in, now or once the deploy that
-// follows the merge is through (see carryOn).
+// follows the merge, where the task says so, is through (see carryOn).
 func (t *Task) landed(note, commit string) {
 	t.note(note)
 	// Before the task is Done, so it never sits there with a workspace someone
@@ -1635,15 +1644,17 @@ func (t *Task) landed(note, commit string) {
 	t.setPhaseL(PhaseMerged)
 	carryOn := t.info.Continue && commit != ""
 	t.info.Continue, t.info.AfterMerge = false, false
-	deploys := carryOn && t.p.deploy != "" && t.p.info.AutoDeploy
-	if deploys {
+	deploys := commit != "" && t.p.deploy != "" && t.onMergeL() == AnswerDeploy
+	if carryOn && deploys {
 		t.info.AwaitDeploy = commit
 	}
 	t.p.m.saveL()
 	t.unlock()
 	t.park()
-	if carryOn && !deploys {
-		t.carryOn("the work is merged, and not deployed: this project does not deploy after every merge.")
+	if deploys {
+		_ = t.p.Deploy("")
+	} else if carryOn {
+		t.carryOn("the work is merged, and not deployed: the task is not set to deploy on merge.")
 	}
 }
 

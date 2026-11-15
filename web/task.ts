@@ -60,7 +60,7 @@ export function taskMenuItems(pid: string, tid: string, $t: any): S.MenuEntry[] 
 	if (isJob($t)) items.push(rebuild);
 	else {
 		if (!isSchedule($t)) {
-			items.push(...phaseItems(pid, tid, $t), ...skipItems(pid, tid, $t), { separator: true },
+			items.push(...phaseItems(pid, tid, $t), ...mergeItems(pid, tid, $t), { separator: true },
 				{ label: 'Create dependent task', icon: plus, disabled: isFinished($t), click: () => void addTask(pid, { waitFor: [tid] }) });
 		}
 		// Only while the task is yours: rebasing and rebuilding both move the
@@ -81,14 +81,24 @@ export function taskMenuItems(pid: string, tid: string, $t: any): S.MenuEntry[] 
 }
 
 /**
- * For a task queued for merge or merging, where the project has a test: the
+ * For a task queued for merge or merging: where the project has a test, the
  * toggle that has the merge skip it — one turned on while the test runs
- * stops it, and the merge lands.
+ * stops it, and the merge lands — and where it deploys, the one that has the
+ * merge deploy.
  */
-function skipItems(pid: string, tid: string, $t: any): S.MenuEntry[] {
-	if ($t.phase !== 'merging' || !$state.projects[pid]?.test) return [];
-	const skip = !$t.skipTests;
-	return [{ label: skip ? 'Skip the test' : 'Run the test', icon: skip ? flaskConicalOff : flaskConical, click: () => void cmd('updateTask', { pid, tid, skipTests: skip }) }];
+function mergeItems(pid: string, tid: string, $t: any): S.MenuEntry[] {
+	if ($t.phase !== 'merging') return [];
+	const $p = $state.projects[pid];
+	const items: S.MenuEntry[] = [];
+	if ($p?.test) {
+		const skip = !$t.skipTests;
+		items.push({ label: skip ? 'Skip the test' : 'Run the test', icon: skip ? flaskConicalOff : flaskConical, click: () => void cmd('updateTask', { pid, tid, skipTests: skip }) });
+	}
+	if ($p?.deploy?.declared) {
+		const deploy = $t.onMerge !== 'deploy';
+		items.push({ label: deploy ? 'Deploy on merge' : 'Don’t deploy on merge', icon: deploy ? rocket : circleSlash, click: () => void cmd('updateTask', { pid, tid, onMerge: deploy ? 'deploy' : 'none' }) });
+	}
+	return items;
 }
 
 /**
@@ -451,7 +461,8 @@ export function drawTaskFields(pid: string, tid: string | undefined, $t: any, sa
  * here). The two about the review are asked even where no review is set to
  * happen, because a review asked for by hand (the board's Review column) ends
  * the same way and follows the same answers. A scratch task has nothing to
- * merge into, so merging is no answer there.
+ * merge into, so merging is no answer there, and what follows a merge no
+ * question.
  */
 function drawReadyFields($t: any, save: (patch: object) => void, scratch: boolean): void {
 	drawChoiceField('On agent ready', {
@@ -478,6 +489,14 @@ function drawReadyFields($t: any, save: (patch: object) => void, scratch: boolea
 	}, {
 		get value() { return $t.onAccept ?? 'human'; },
 		set value(onAccept: string) { if (onAccept) save({ onAccept }); },
+	});
+	if (scratch) return;
+	drawChoiceField('On merge', {
+		none: { icon: circleSlash, title: 'Nothing', tip: 'The merged work waits for you to deploy it, with the rocket in the Done column.' },
+		deploy: { icon: rocket, title: 'Deploy it', tip: 'The project is deployed as soon as the work is merged, where Containerfile.dev says how (LABEL tps.deploy).' },
+	}, {
+		get value() { return $t.onMerge ?? 'none'; },
+		set value(onMerge: string) { if (onMerge) save({ onMerge }); },
 	});
 }
 
@@ -729,7 +748,6 @@ function drawSuggestion(pid: string, tid: string, suggestion: any): void {
 	const lines = (s: any) => [
 		...s.name === undefined ? [] : [`Name: ${s.name}`],
 		...s.color === undefined ? [] : [`Colour: ${s.color}`],
-		...s.autoDeploy === undefined ? [] : [`Deploy after every merge: ${s.autoDeploy ? 'yes' : 'no'}`],
 		...(s.mounts ?? []).map((m: any) => `Host file, ${mount(m)}`),
 		...(s.seeds ?? []).map((path: string) => `Seed: ${path}`),
 		...Object.entries(s.defaults ?? {}).map(([key, v]) => `Default ${key}: ${v ?? 'none'}`),
@@ -740,7 +758,7 @@ function drawSuggestion(pid: string, tid: string, suggestion: any): void {
 			const $p = $state.projects[pid] ?? {};
 			const current = (key: string, of: any) => key in suggestion ? of : undefined;
 			const before = lines({
-				name: current('name', $p.name), color: current('color', $p.color), autoDeploy: current('autoDeploy', !!$p.autoDeploy),
+				name: current('name', $p.name), color: current('color', $p.color),
 				mounts: current('mounts', $p.mounts), seeds: current('seeds', $p.seeds),
 				defaults: Object.fromEntries(Object.keys(suggestion.defaults ?? {}).map(key => [key, $p.defaults?.[key]])),
 			});

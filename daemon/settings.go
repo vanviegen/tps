@@ -26,12 +26,11 @@ const settingsFile = ".settings.json"
 // settingsL are the project's settings, as SetConfig takes them.
 func (p *Project) settingsL() map[string]any {
 	return map[string]any{
-		"name":       p.info.Name,
-		"color":      p.info.Color,
-		"autoDeploy": p.info.AutoDeploy,
-		"mounts":     append([]Mount{}, p.info.Mounts...),
-		"seeds":      append([]string{}, p.info.Seeds...),
-		"defaults":   p.defaultsL(),
+		"name":     p.info.Name,
+		"color":    p.info.Color,
+		"mounts":   append([]Mount{}, p.info.Mounts...),
+		"seeds":    append([]string{}, p.info.Seeds...),
+		"defaults": p.defaultsL(),
 	}
 }
 
@@ -54,10 +53,6 @@ func checkSettings(partial map[string]any) (map[string]any, error) {
 				return nil, errors.New("A colour is #rrggbb")
 			}
 			v = strings.ToLower(color)
-		case "autoDeploy":
-			if _, ok := v.(bool); !ok {
-				return nil, fmt.Errorf("%s is true or false", key)
-			}
 		case "mounts":
 			raw, ok := v.([]any)
 			mounts := []Mount{}
@@ -127,6 +122,8 @@ func checkDefault(key string, v any) error {
 		_, ok = parseAnswer(v, AnswerHuman, AnswerReview, AnswerMerge)
 	case "onAccept":
 		_, ok = parseAnswer(v, AnswerHuman, AnswerMerge)
+	case "onMerge":
+		_, ok = parseAnswer(v, AnswerNone, AnswerDeploy)
 	case "reviewLoops":
 		_, ok = parseLoops(v)
 	case "budget", "openrouterBudget": // none, or a number, or one typed in

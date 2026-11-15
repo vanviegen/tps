@@ -39,7 +39,7 @@ is sped up to fit its line, with a ⏩ badge in the corner saying how much.
 | | Voice | Screen | Camera |
 |-|-|-|-|
 | 3.1 | When the agent is done, TPS can optionally run the results through a review agent to recursively improve. | A task under review: the reviewer's lines in the chat. | Zoom on the chat. |
-| 3.2 | After that, you *may* configure an automatic merge and even deploy, but generally I'll want to look at the output first. | The project's settings: *On review accept* › *Merge it*, *Deploy after every merge*; then the board, the first task in Human. | Zoom on each setting, ringed; then on the card. |
+| 3.2 | After that, you *may* configure an automatic merge and even deploy, but generally I'll want to look at the output first. | The project's settings: *On review accept* › *Merge it*, *On merge* › *Deploy it*; then the board, the first task in Human. | Zoom on each setting, ringed; then on the card. |
 | 3.3 | I can review changes in VS Code, providing feedback to the agent or making some changes of my own. | The first task's VS Code: its source control, `snip.py` open. | Zoom on VS Code. |
 | 3.4 | The complete change set shows up as uncommitted in git, so it's easy to evaluate as a whole. | The list of changes. | Zoom on the list. |
 | 3.5 | But there is also a branch that contains a commit for every step in the task's conversation. | The chat's *Save point*s: each turn's commit on that branch, its id beside it. | Zoom on the save points, ringed. |

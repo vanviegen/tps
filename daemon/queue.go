@@ -271,7 +271,6 @@ func (t *Task) land(sha string) (moved bool, err error) {
 		return true, nil
 	}
 	t.landed("Merged into "+branch+" ✔", sha)
-	t.p.deployAfterMerge()
 	return false, nil
 }
 

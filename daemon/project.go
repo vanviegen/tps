@@ -24,6 +24,7 @@ type TaskDefaults struct {
 	ReviewEffort string   `json:"reviewEffort,omitempty"`
 	OnReady      Answer   `json:"onReady,omitempty"`
 	OnAccept     Answer   `json:"onAccept,omitempty"`
+	OnMerge      Answer   `json:"onMerge,omitempty"`
 	ReviewLoops  *int     `json:"reviewLoops,omitempty"`
 	Budget       *float64 `json:"budget,omitempty"`
 	ORBudget     *float64 `json:"openrouterBudget,omitempty"`
@@ -47,12 +48,14 @@ type ProjectInfo struct {
 	// turn (see queue.go).
 	Queue []string `json:"queue,omitempty"`
 
-	// Whether a merge deploys by itself (see deploy.go), the host's files the
-	// containers of its tasks get (see Task.mountsL), and what of its checkout
-	// their workspaces start with (see Task.seed).
-	AutoDeploy bool     `json:"autoDeploy,omitempty"`
-	Mounts     []Mount  `json:"mounts,omitempty"`
-	Seeds      []string `json:"seeds,omitempty"`
+	// The host's files the containers of its tasks get (see Task.mountsL), and
+	// what of its checkout their workspaces start with (see Task.seed).
+	Mounts []Mount  `json:"mounts,omitempty"`
+	Seeds  []string `json:"seeds,omitempty"`
+
+	// Whether every merge deployed, as projects said before their tasks did
+	// (OnMerge): read once, into the defaults and the tasks.
+	AutoDeploy bool `json:"autoDeploy,omitempty"`
 }
 
 // Mount is a file or directory of the host a project's containers get:
@@ -123,6 +126,12 @@ func newProject(m *Manager, pid string, info *ProjectInfo) *Project {
 	info.Defaults.ReviewModel = bareModel(info.Defaults.ReviewModel)
 	for _, t := range info.Tasks {
 		t.Model, t.ReviewModel = bareModel(t.Model), bareModel(t.ReviewModel)
+		if info.AutoDeploy {
+			t.OnMerge = AnswerDeploy
+		}
+	}
+	if info.AutoDeploy {
+		info.Defaults.OnMerge, info.AutoDeploy = AnswerDeploy, false
 	}
 	if !colorRe.MatchString(info.Color) {
 		info.Color = m.pickColorL()
@@ -230,7 +239,6 @@ func (p *Project) init() error {
 
 // pubSetup publishes the settings on what reaches its containers.
 func (p *Project) pubSetup() {
-	p.pub("autoDeploy", p.info.AutoDeploy)
 	p.pub("mounts", p.info.Mounts)
 	p.pub("seeds", p.info.Seeds)
 }
@@ -376,9 +384,6 @@ func (p *Project) SetConfig(partial map[string]any) error {
 	if color, ok := partial["color"].(string); ok {
 		p.info.Color = color
 	}
-	if auto, ok := partial["autoDeploy"].(bool); ok {
-		p.info.AutoDeploy = auto
-	}
 	if mounts, ok := partial["mounts"].([]Mount); ok {
 		p.info.Mounts = mounts
 		// The deploy's container gets them when it is made anew; a task's when
@@ -411,6 +416,9 @@ func (p *Project) SetConfig(partial map[string]any) error {
 		}
 		if answer, ok := parseAnswer(defaults["onAccept"], AnswerHuman, AnswerMerge); ok {
 			d.OnAccept = answer
+		}
+		if answer, ok := parseAnswer(defaults["onMerge"], AnswerNone, AnswerDeploy); ok {
+			d.OnMerge = answer
 		}
 		if loops, ok := parseLoops(defaults["reviewLoops"]); ok {
 			d.ReviewLoops = &loops
@@ -448,6 +456,7 @@ func (p *Project) defaultsL() map[string]any {
 		"reviewEffort":     d.ReviewEffort,
 		"onReady":          string(cmp.Or(d.OnReady, defaultOnReady)),
 		"onAccept":         string(cmp.Or(d.OnAccept, defaultOnAccept)),
+		"onMerge":          string(cmp.Or(d.OnMerge, defaultOnMerge)),
 		"reviewLoops":      reviewLoops(d.ReviewLoops),
 		"budget":           optional(d.Budget),
 		"openrouterBudget": optional(d.ORBudget),
@@ -466,7 +475,7 @@ func (p *Project) CreateTask(partial map[string]any) (string, error) {
 	// The project's defaults are what a task starts out with; whatever the
 	// partial names wins.
 	d := p.info.Defaults // a copy, so the task's settings are its own
-	info := &TaskInfo{Model: d.Model, ReviewModel: d.ReviewModel, Effort: d.Effort, ReviewEffort: d.ReviewEffort, OnReady: d.OnReady, OnAccept: d.OnAccept,
+	info := &TaskInfo{Model: d.Model, ReviewModel: d.ReviewModel, Effort: d.Effort, ReviewEffort: d.ReviewEffort, OnReady: d.OnReady, OnAccept: d.OnAccept, OnMerge: d.OnMerge,
 		ReviewLoops: copyPtr(d.ReviewLoops), Budget: copyPtr(d.Budget), ORBudget: copyPtr(d.ORBudget), Phase: PhasePlan, PhaseAt: time.Now().UnixMilli()}
 	if _, ok := partial["schedule"]; ok {
 		loops := maxReviewLoops
