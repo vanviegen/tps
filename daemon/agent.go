@@ -49,7 +49,7 @@ type ChatEntry struct {
 	Rev       bool       `json:"rev,omitempty"`  // said by the reviewer rather than by the task's own agent (see review.go)
 	Mark      *Mark      `json:"mark,omitempty"` // mark: the save point this entry is (see mark.go)
 	Task      *TaskLink  `json:"task,omitempty"` // task: one made on the task's behalf (see board.go)
-	T         int64      `json:"t"`
+	T         int64      `json:"t"`              // ms epoch it was said, or for a tool, its result came in
 }
 
 // ReqField is one key/value of a tool call's input, as the detail dialog rows it.

@@ -283,6 +283,7 @@ func (s *Session) onEvent(ev *event) {
 			if e := s.pending[b.ToolUseID]; e != nil && b.ToolUseID != "" {
 				delete(s.pending, b.ToolUseID)
 				e.Res, e.ResDetail, e.Error = oneLine(text, 140), clip(resultText(b.Content)), b.IsError
+				e.T = time.Now().UnixMilli()
 				s.opts.OnUpdate(e)
 			} else { // result without a tracked call (shouldn't normally happen)
 				e := s.entry("tool")

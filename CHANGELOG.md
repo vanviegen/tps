@@ -6,7 +6,8 @@
   accept", also in the menu of a queued card), in place of the project's
   "Deploy after every merge", which becomes the default for its tasks.
 - Fixes: an agent showing the user a text is reminded to clear it once it no
-  longer applies.
+  longer applies; the seconds beside "Thinking" and the like count from when
+  that began, not from when the task was opened.
 
 ## 0.6.0
 

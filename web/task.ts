@@ -847,21 +847,21 @@ A.insertGlobalCss({ '@keyframes tps-shimmer': { from: 'background-position: 100%
 
 /**
  * Above the composer, where the eye waits for the agent: what goes on in the
- * task (see busyText), and for how long it has, counted from when this
- * dashboard first saw it.
+ * task (see busyText), and for how long: since the last thing that happened
+ * in it, the newest chat entry or the phase change, whichever is later.
  */
 function drawBusyLine(pid: string, tid: string, $t: any): void {
 	const $text = A.derive(() => busyText(pid, tid, $t));
 	A(() => {
 		const text = $text.value;
 		if (!text) return;
-		const start = Date.now();
-		const $secs = A.proxy({ n: 0 });
-		const timer = setInterval(() => { $secs.n = Math.floor((Date.now() - start) / 1000); }, 1000);
+		const $start = A.derive(() => Math.max($t.phaseAt ?? 0, chatLog(pid, tid).at(-1)?.at(-1)?.t ?? 0));
+		const $now = A.proxy({ ms: Date.now() });
+		const timer = setInterval(() => { $now.ms = Date.now(); }, 1000);
 		A.clean(() => clearInterval(timer));
 		A('small', () => {
 			A(`span ${shimmer} text=`, text);
-			A(() => A('text=', ` · ${$secs.n}s`));
+			A(() => A('text=', ` · ${Math.max(0, Math.floor(($now.ms - $start.value) / 1000))}s`));
 		});
 	});
 }
