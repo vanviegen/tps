@@ -1,13 +1,13 @@
 import A from 'aberdeen';
 import * as route from 'aberdeen/route';
 import * as S from 'staffa';
-import { chevronDown, chevronLeft, chevronRight, folder, panelLeftClose, panelLeftOpen, plus, stickyNote, x } from 'staffa/icons.js';
+import { chevronDown, chevronLeft, chevronRight, folder, panelLeftClose, panelLeftOpen, bellRing, plus, x } from 'staffa/icons.js';
 import { bot } from './bot.ts';
 import { $state } from './conn.ts';
 import { addHostDialog, hostInk, hostMenuItems, hostOrder, hostState } from './hosts.ts';
 import { closeBase, projectMenuItems, projectSortKey, reorderProjects } from './projects.ts';
 import { taskMenuItems } from './task.ts';
-import { drawBadge, drawTaskIcon, hostName, hostPath, pathTo, phaseOrder, projectColor, requested, selection, taskTip, taskTitle, unseenText } from './util.ts';
+import { drawBadge, drawTaskIcon, hostName, hostPath, pathTo, phaseOrder, projectColor, requested, selection, taskTip, taskTitle } from './util.ts';
 
 /**
  * The sidebar: the way around the dashboard, and the list of what is open.
@@ -245,7 +245,7 @@ function markCurrent(pid: string, tid?: string): void {
 /**
  * A task is listed while it waits for a human, while an agent is on it (its
  * own, the one reviewing its work, or its merge), while it has a note for the
- * user not seen yet or an agent asked for it, and while it is on screen:
+ * user open or an agent asked for it, and while it is on screen:
  * everything under way, in other words. A muted one is none of those: putting
  * it away is what muting is for, and opening it takes it back out (see
  * useTask). The project's jobs are listed by the same rule: while they run,
@@ -254,7 +254,7 @@ function markCurrent(pid: string, tid?: string): void {
 function isOpen(pid: string, tid: string, $t: any): boolean {
 	const { pid: shown, tid: shownTid } = selection();
 	if (shown === pid && shownTid === tid) return true;
-	if (requested($t) || unseenText(pid, tid, $t)) return true;
+	if (requested($t) || $t.ask) return true;
 	if ($t.phase === 'muted') return false;
 	return $t.phase === 'human' || $t.phase === 'agent' || $t.phase === 'review' || $t.phase === 'merging';
 }
@@ -262,8 +262,8 @@ function isOpen(pid: string, tid: string, $t: any): boolean {
 function drawTask(pid: string, tid: string, $t: any): void {
 	A('a.tps-row.tps-task', 'href=', pathTo(pid, tid), () => {
 		S.addContextMenu({ link: pathTo(pid, tid), get items(): S.MenuEntry[] { return taskMenuItems(pid, tid, $t); } });
-		// Yours to act on: it waits for you, or it is a plan you have yet to start.
-		A(() => A('.tps-yours=', $t.phase === 'human' || $t.phase === 'plan'));
+		// Yours to act on: it waits for you, asks you something, or it is a plan you have yet to start.
+		A(() => A('.tps-yours=', $t.phase === 'human' || $t.phase === 'plan' || !!$t.ask));
 		markCurrent(pid, tid);
 		A(() => {
 			// Collapsed, the row is the title and nothing else: the icon's width is
@@ -279,13 +279,12 @@ function drawTask(pid: string, tid: string, $t: any): void {
 			drawTaskIcon(pid, $t, { busy: false, color: 'var(--tps-color)' });
 		});
 		A('span.tps-clip', () => A('text=', taskTitle($t)));
-		// A text the agent put in front of the user (see daemon/usertext.go) that
-		// this browser has yet to show glows at the row's end until the task is opened.
+		// An ask for a human (see daemon/ask.go) glows at the row's end while it is open.
 		A(() => {
-			if (!unseenText(pid, tid, $t)) return;
+			if (!$t.ask) return;
 			A('span display:inline-flex flex-shrink:0 fg:$s-warning filter: drop-shadow(0 0 3px currentColor);', () => {
-				S.addTooltip({ tip: 'The agent has a note for you', placement: 'right' });
-				stickyNote({ size: '1em' });
+				S.addTooltip({ tip: 'Asks you to have a look', placement: 'right' });
+				bellRing({ size: '1em' });
 			});
 		});
 	});

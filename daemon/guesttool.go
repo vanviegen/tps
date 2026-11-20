@@ -18,7 +18,7 @@ import (
 
 // /tps/guest-tool: what a task's agent reaches for from inside its container.
 // That is the task's services — starting, stopping and watching them —
-// OpenRouter keys (see openrouter.go), a text for the user (see usertext.go), and
+// OpenRouter keys (see openrouter.go), asking a human (see ask.go), and
 // tasks of other projects (see board.go).
 // It is the tps binary itself, copied into the toolbox under that name (see
 // ensureToolbox) and dispatched on it (see GuestToolInvoked). Both the agent
@@ -106,10 +106,24 @@ Other commands:
                            suggestion standing, its answer told you the next
                            time you are sent in.
 
-  show-user-text [<text>]  Show the user a text at the bottom of the task's
-                           chat, in markdown: where to look at a review app,
-                           say. A new text replaces the last; it goes with the
-                           container. Without a text, removes it.
+  ask-human [<text> [--button <label>]... [--service-name <name> |
+            --service-command <command>]]
+                           Ask a human to look at something, such as visual
+                           changes to review: the text (markdown, where links
+                           to http://localhost:<port> lead to the port as
+                           forwarded) is shown at the bottom of the task's
+                           chat, with a button per --button. Not for questions
+                           of the agent's own: those go in the chat. With a
+                           service (one Containerfile.dev declares, or a
+                           command, run as the service 'ask-human'), it is
+                           started, or restarted if it runs. Waits up to two
+                           weeks for a button, which it prints, stopping the
+                           service, and exits 0; or for the service to end,
+                           printing its output and exiting with its code as
+                           start does; and takes the ask away then. With
+                           neither, it leaves the ask standing and returns. A
+                           new ask replaces the last; it goes with the
+                           container. Without arguments, removes it.
 
   projects                 The projects on this host, each by the name the
                            commands below take.
@@ -179,8 +193,8 @@ func guestToolMain(args []string) int {
 		err = st.logs(rest)
 	case "openrouter":
 		return st.openRouter(rest)
-	case "show-user-text":
-		err = st.showUserText(rest)
+	case "ask-human":
+		return st.askHuman(rest)
 	case "projects":
 		return st.projects(rest)
 	case "create-task":
@@ -491,6 +505,13 @@ func (st *guestTool) stop(args []string) error {
 		fmt.Printf("'%s' is not running\n", name)
 		return nil
 	}
+	stopService(dir)
+	fmt.Printf("Stopped '%s'\n", name)
+	return nil
+}
+
+// stopService stops a running service: TERM to its process group, KILL 5s later.
+func stopService(dir string) {
 	pid := servicePid(dir)
 	_ = os.WriteFile(filepath.Join(dir, "stopped"), nil, 0o644)
 	signalGroup(pid, syscall.SIGTERM)
@@ -504,8 +525,6 @@ func (st *guestTool) stop(args []string) error {
 			_ = os.WriteFile(filepath.Join(dir, "exit"), []byte("137\n"), 0o644)
 		}
 	}
-	fmt.Printf("Stopped '%s'\n", name)
-	return nil
 }
 
 // signalGroup signals the service's process group, or failing that its wrapper.

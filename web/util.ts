@@ -159,37 +159,6 @@ export function taskBusy($t: any): boolean {
 }
 
 /**
- * The user texts (see daemon/usertext.go) this browser has had on screen, by
- * task: one it has not had is what the sidebar lights a note for. Kept in
- * localStorage, so a reload does not light up the ones read already.
- */
-const SEEN_KEY = 'tps-seen-texts';
-const $seenTexts = A.proxy(loadSeen());
-
-function loadSeen(): Record<string, string> {
-	try {
-		return JSON.parse(localStorage.getItem(SEEN_KEY) || '{}');
-	} catch {
-		return {};
-	}
-}
-
-/** Whether the task shows a user text this browser has not had on screen. */
-export function unseenText(pid: string, tid: string, $t: any): boolean {
-	return !!$t.userText && $seenTexts[`${pid}/${tid}`] !== $t.userText;
-}
-
-/** Records the task's user text as seen. */
-export function seeText(pid: string, tid: string, text: string): void {
-	const key = `${pid}/${tid}`;
-	if (A.peek($seenTexts, key) === text) return;
-	$seenTexts[key] = text;
-	try {
-		localStorage.setItem(SEEN_KEY, JSON.stringify(A.peek(() => A.clone($seenTexts))));
-	} catch {} // storage off or full: seen for as long as the tab lasts
-}
-
-/**
  * What a task in the merge phase is doing: merging, waiting its turn in the
  * queue, or held back by uncommitted changes in the project's checkout (see
  * daemon/queue.go).
@@ -507,6 +476,14 @@ export function drawContextTip($t: any, action = ''): void {
 /** Where a forwarded port of a task is reached from this browser. */
 export function portUrl(p: { host: number }): string {
 	return `http://${location.hostname}:${p.host}/`;
+}
+
+/** The text with its links to http://localhost:<port> leading to where those ports are forwarded. */
+export function relayLinks($t: any, text: string): string {
+	return text.replace(/http:\/\/localhost:(\d+)/g, (url, port) => {
+		const p = ($t.ports ?? []).find((p: any) => String(p.port) === port);
+		return p ? portUrl(p).slice(0, -1) : url;
+	});
 }
 
 /** Open a forwarded port's page in a new tab. */

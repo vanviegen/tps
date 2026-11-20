@@ -1075,6 +1075,11 @@ func (m *Manager) Cmds() map[string]hub.CmdHandler {
 		"answerSuggestion": withTask(func(t *Task, r ref, partial map[string]any) (any, error) {
 			return nil, t.AnswerSuggestion(partial["accept"] == true)
 		}),
+		"answerAsk": withAnyTask(func(t *Task, r ref, partial map[string]any) (any, error) {
+			id, _ := partial["id"].(string)
+			button, _ := partial["button"].(string)
+			return nil, t.AnswerAsk(id, button)
+		}),
 		"rejectOpenRouter": withTask(func(t *Task, r ref, partial map[string]any) (any, error) { return nil, t.RejectOpenRouter() }),
 		"openTask":         withAnyTask(func(t *Task, r ref, partial map[string]any) (any, error) { t.Open(); return nil, nil }),
 		"chat": withTask(func(t *Task, r ref, partial map[string]any) (any, error) {

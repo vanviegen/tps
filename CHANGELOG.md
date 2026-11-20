@@ -5,8 +5,12 @@
 - Each task says whether its merge deploys ("On merge", beside "On review
   accept", also in the menu of a queued card), in place of the project's
   "Deploy after every merge", which becomes the default for its tasks.
-- Fixes: an agent showing the user a text is reminded to clear it once it no
-  longer applies; the seconds beside "Thinking" and the like count from when
+- `ask-human` replaces `show-user-text`: an agent or a script such as the
+  test asks a human to look at something (visual changes to review, say),
+  with buttons to answer and a service to run meanwhile. Its links to
+  localhost lead to the forwarded ports, and the task lights up in the sidebar
+  for as long as the ask is open.
+- Fixes: the seconds beside "Thinking" and the like count from when
   that began, not from when the task was opened.
 
 ## 0.6.0

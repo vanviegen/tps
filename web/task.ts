@@ -11,7 +11,7 @@ import { drawHostNotice } from './hosts.ts';
 import { applyNotifyDefault, notifies, toggleNotifies } from './notify.ts';
 import { sortedProjects } from './projects.ts';
 import { drawLog, drawPortButtons, drawServiceButtons, hasServices, portItems, serviceItems } from './services.ts';
-import { branchOf, canMerge, cmd, contextSlices, debounce, drawContextRing, drawContextTip, drawLineCounts, drawStrip, ELLIPSIS, hasWorkspace, hostName, isFinished, isJob, isSchedule, pathTo, projectHost, projectName, runText, seeText, selection, PHASE_ICONS, PHASE_LABELS, PHASES, taskActivity, taskBusy, taskName, taskTitle, waitingFor, waits, waitsForHuman, WEEKDAYS, type Phase } from './util.ts';
+import { branchOf, canMerge, cmd, contextSlices, debounce, drawContextRing, drawContextTip, drawLineCounts, drawStrip, ELLIPSIS, hasWorkspace, hostName, isFinished, isJob, isSchedule, pathTo, projectHost, projectName, relayLinks, runText, selection, PHASE_ICONS, PHASE_LABELS, PHASES, taskActivity, taskBusy, taskName, taskTitle, waitingFor, waits, waitsForHuman, WEEKDAYS, type Phase } from './util.ts';
 
 /**
  * Watch the task for as long as the calling scope lives: its chat streams, and
@@ -721,10 +721,16 @@ export function drawAgent(pid: string, tid: string, $t: any): void {
 		});
 		A(() => { if ($t.openrouterAsk) openRouterDialog(pid, tid, $t); });
 		A(() => { if ($t.suggestion) drawSuggestion(pid, tid, $t.suggestion); });
+		// An ask for a human (see daemon/ask.go), its buttons answering it.
 		A(() => {
-			if (!$t.userText) return;
-			drawStrip('primary', $t.userText);
-			seeText(pid, tid, $t.userText);
+			const ask = $t.ask;
+			if (!ask) return;
+			drawStrip('primary', relayLinks($t, ask.text), () => {
+				if (!ask.buttons) return;
+				A('div flex-basis:100% display:flex flex-wrap:wrap gap:$2', () => {
+					for (const button of ask.buttons) S.button({ content: button, attrs: '.small', click: () => void cmd('answerAsk', { pid, tid, id: ask.id, button }) });
+				});
+			});
 		});
 		// A host that cannot run agents (claude wanting a sign-in, say) says so here too, with the way out.
 		A(() => drawHostNotice($state.projects[pid]?.host));
