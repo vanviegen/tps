@@ -21,7 +21,8 @@ import (
 // test. It is askFile in the services dir, replacing the one before; the
 // daemon reads it on its services tick and publishes it. The tool waits, up to
 // askWait, for the button the user presses (the daemon writes it to
-// askFile+".answer") or for the service it started to end, and then takes the
+// askFile+".answer"), which it prints and exits with the code of (see
+// askButtonCode), or for the service it started to end, and then takes the
 // ask away. Without buttons or a service it leaves the ask standing, until
 // it is replaced or withdrawn by running the tool without arguments. It lasts
 // as long as the container does (see resetServices).
@@ -29,6 +30,11 @@ import (
 const askFile = ".ask-human"
 
 const askWait = 14 * 24 * time.Hour
+
+// The exit code of the first button, the next one's one more, up to
+// askButtonsMax of them: clear of what a service tends to exit with, and of
+// 124 for no answer.
+const askButtonCode, askButtonsMax = 101, 20
 
 // The service --service-command runs as.
 const askService = "ask-human"
@@ -85,6 +91,9 @@ func (st *guestTool) askHuman(args []string) int {
 			return st.fail(fmt.Errorf("ask-human: unknown option '%s'", rest[0]))
 		}
 	}
+	if len(ask.Buttons) > askButtonsMax {
+		return st.fail(fmt.Errorf("ask-human: %d buttons at most", askButtonsMax))
+	}
 	var dir string
 	if service != "" {
 		var err error
@@ -128,7 +137,7 @@ func (st *guestTool) askHuman(args []string) int {
 				stopService(dir)
 			}
 			fmt.Println(answer.Button)
-			return 0
+			return askButtonCode + slices.Index(ask.Buttons, answer.Button)
 		case service != "" && (!serviceAlive(dir) || !time.Now().Before(deadline)):
 			st.withdrawAsk(ask.ID)
 			return st.wait(dir, service, 0)

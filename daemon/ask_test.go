@@ -47,7 +47,7 @@ func TestAskHuman(t *testing.T) {
 	if shown().ID != "" {
 		t.Error("an answered ask is still shown")
 	}
-	if code := <-done; code != 0 {
+	if code := <-done; code != 102 {
 		t.Errorf("answered: %d", code)
 	}
 	if exists(task.servicesDir() + "/" + askFile) {

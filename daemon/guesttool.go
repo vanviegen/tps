@@ -118,12 +118,13 @@ Other commands:
                            command, run as the service 'ask-human'), it is
                            started, or restarted if it runs. Waits up to two
                            weeks for a button, which it prints, stopping the
-                           service, and exits 0; or for the service to end,
-                           printing its output and exiting with its code as
-                           start does; and takes the ask away then. With
-                           neither, it leaves the ask standing and returns. A
-                           new ask replaces the last; it goes with the
-                           container. Without arguments, removes it.
+                           service, and exits with 101 for the first, 102 for
+                           the second, and so on (20 at most); or for the
+                           service to end, printing its output and exiting
+                           with its code as start does; and takes the ask
+                           away then. With neither, it leaves the ask standing
+                           and returns. A new ask replaces the last; it goes
+                           with the container. Without arguments, removes it.
 
   projects                 The projects on this host, each by the name the
                            commands below take.

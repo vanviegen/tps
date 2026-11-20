@@ -7,9 +7,9 @@
   "Deploy after every merge", which becomes the default for its tasks.
 - `ask-human` replaces `show-user-text`: an agent or a script such as the
   test asks a human to look at something (visual changes to review, say),
-  with buttons to answer and a service to run meanwhile. Its links to
-  localhost lead to the forwarded ports, and the task lights up in the sidebar
-  for as long as the ask is open.
+  with buttons to answer (exiting with 101 for the first) and a service to
+  run meanwhile. Its links to localhost lead to the forwarded ports, and the
+  task lights up in the sidebar for as long as the ask is open.
 - Fixes: the seconds beside "Thinking" and the like count from when
   that began, not from when the task was opened.
 
