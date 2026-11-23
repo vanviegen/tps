@@ -204,7 +204,7 @@ function drawEntry($e: any, pid: string, tid: string, $t: any, turn?: number): v
 			// is a turn of its own, so that point ends one of the turns before.
 			A(() => drawMessage('.s-s.primary.outlined pv:$1 ph:$3 justify-self:start', $e.text, hasWorkspace($t) && turn ? () => {
 				const point = chatLog(pid, tid).slice(0, turn).flat().findLast(e => e.k === 'mark');
-				if (point) pointDialog(pid, tid, point, true);
+				if (point) pointDialog(pid, tid, $t, point, true);
 			} : undefined));
 			break;
 		case 'text':
@@ -271,8 +271,9 @@ function drawCreated(pid: string, task: { pid: string; tid: string; title: strin
  * A save point: the rule between two runs, wearing the commit it holds and
  * what the run that ended there changed. The whole line is the button — what
  * there is to do with a point is a choice inside the dialog it opens, not a
- * row of verbs each needing explaining in the width of a chat log. A task
- * whose workspace is gone (merged, or closed) has no point to use.
+ * row of verbs each needing explaining in the width of a chat log. A closed
+ * task's workspace is gone, and it has no point to use; a merged one only
+ * forks its conversation.
  */
 function drawMark($e: any, pid: string, tid: string, $t: any): void {
 	const row = (): void => {
@@ -284,10 +285,10 @@ function drawMark($e: any, pid: string, tid: string, $t: any): void {
 	};
 	const attrs = 'div display:flex align-items:center gap:$2 mt:$1 fg:$s-muted';
 	A(() => {
-		// Nothing to put back or to fork from once the workspace is gone
-		// (merged, or closed): the line stays, as the record of the run.
-		if (!hasWorkspace($t)) return void A(attrs, row);
-		A(attrs, openable, 'click=', () => pointDialog(pid, tid, $e, false), row);
+		// Nothing to put back or to fork from once a closed task's workspace
+		// is gone: the line stays, as the record of the run.
+		if (!hasWorkspace($t) && $t.phase !== 'merged') return void A(attrs, row);
+		A(attrs, openable, 'click=', () => pointDialog(pid, tid, $t, $e, false), row);
 	});
 }
 
@@ -298,27 +299,42 @@ const SAME_POINT = '';
 const CODE_NOW = 'now';
 
 /**
+ * What a fork is called unless renamed: the source's title with the lowest
+ * free number after it, forking a fork numbering from the same stem (as the
+ * daemon's forkTitleL).
+ */
+function forkTitle(pid: string, title: string): string {
+	const stem = title.trim().replace(/ #\d+$/, '').trim() || 'Task';
+	const taken = new Set(Object.values($state.projects[pid]?.tasks ?? {}).map(($o: any) => $o.title));
+	for (let n = 2; ; n++) if (!taken.has(`${stem} #${n}`)) return `${stem} #${n}`;
+}
+
+/**
  * What to do with save points. Two things can be put back and each goes to a
  * point of its own: the conversation — the log and what the agent remembers —
  * and the working tree. The same point is the plain undo; two apart are the
  * interesting cases, a new mind on newer code or the whole discussion of code
  * that is gone. Forking does it to a copy and leaves this task be, and is
- * where the dialog starts unless asked otherwise, being the safe one.
+ * where the dialog starts unless asked otherwise, being the safe one. A merged
+ * task's work is on the default branch already: it only forks, and only its
+ * conversation, onto a fresh clone.
  *
  * This is also the confirmation a revert needs: what it costs is written where
  * it is chosen, and the button that does it is red.
  */
-function pointDialog(pid: string, tid: string, $e: any, revert: boolean): void {
+function pointDialog(pid: string, tid: string, $t: any, $e: any, revert: boolean): void {
 	const points = A.peek(() => chatLog(pid, tid).flat().filter(e => e.k === 'mark').map(e => ({ value: e.id as string, label: `${shortSha(e)} · ${e.text}` })));
-	const $use = A.proxy({ chat: $e.id as string, work: SAME_POINT, how: revert ? 'revert' : 'fork' });
+	const merged = A.peek($t, 'phase') === 'merged';
+	const title = A.peek(() => forkTitle(pid, $t.title ?? ''));
+	const $use = A.proxy({ chat: $e.id as string, work: SAME_POINT, how: revert ? 'revert' : 'fork', title });
 	const $revert = A.derive(() => $use.how === 'revert');
 	void S.dialog({
 		header: 'Save point',
 		attrs: 'w:34rem',
 		content: close => S.form({
 			submit: async () => {
-				const { chat, work, how } = $use;
-				const landed = await cmd('usePoint', { pid, tid, entry: chat, work: work === SAME_POINT ? chat : work === CODE_NOW ? '' : work, fork: how === 'fork' });
+				const { chat, work, how, title } = $use;
+				const landed = await cmd('usePoint', { pid, tid, entry: chat, work: work === SAME_POINT ? chat : work === CODE_NOW ? '' : work, fork: how === 'fork', title });
 				close();
 				if (landed && landed !== tid) route.go(pathTo(pid, landed as string));
 			},
@@ -327,18 +343,22 @@ function pointDialog(pid: string, tid: string, $e: any, revert: boolean): void {
 					label: 'Conversation', options: points, bind: A.ref($use, 'chat'),
 					help: 'The chat log and what the agent remembers end at this point. Whatever you said after it comes back to the message box.',
 				});
-				S.select({
-					label: 'Code',
-					options: [{ value: SAME_POINT, label: 'Same as conversation' }, { value: CODE_NOW, label: 'As it is now' }, ...points],
-					bind: A.ref($use, 'work'),
-					help: 'The working tree goes back to the files exactly as they were at this point.',
-				});
-				A('div.s-field', () => {
-					S.buttonChooser({ attrs: 'align-self:flex-start', options: { fork: 'Fork', revert: 'Revert' }, bind: A.ref($use, 'how') });
-					A(() => A('small fg:$s-muted text=', $revert.value
-						? 'Do it to this task. What it undoes is gone for good.'
-						: 'Do it to a second task in this project, and leave this one exactly as it is.'));
-				});
+				if (merged) A('small fg:$s-muted #This task is merged: the fork gets its conversation alone, and a fresh clone with the work already in.');
+				else {
+					S.select({
+						label: 'Code',
+						options: [{ value: SAME_POINT, label: 'Same as conversation' }, { value: CODE_NOW, label: 'As it is now' }, ...points],
+						bind: A.ref($use, 'work'),
+						help: 'The working tree goes back to the files exactly as they were at this point.',
+					});
+					A('div.s-field', () => {
+						S.buttonChooser({ attrs: 'align-self:flex-start', options: { fork: 'Fork', revert: 'Revert' }, bind: A.ref($use, 'how') });
+						A(() => A('small fg:$s-muted text=', $revert.value
+							? 'Do it to this task. What it undoes is gone for good.'
+							: 'Do it to a second task in this project, and leave this one exactly as it is.'));
+					});
+				}
+				A(() => { if (!$revert.value) S.textline({ label: 'Title', bind: A.ref($use, 'title') }); });
 			},
 			actions: () => {
 				S.button({ content: 'Cancel', attrs: '.neutral', click: close });

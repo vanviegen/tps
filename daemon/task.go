@@ -1727,7 +1727,7 @@ func (t *Task) continueIn() (*Task, error) {
 		return nil, err
 	}
 	last := points[len(points)-1]
-	tid, err := t.fork(last, &last, log, "")
+	tid, err := t.fork("", last, &last, log, "", false)
 	t.lock()
 	defer t.unlock()
 	return t.p.tasks[tid], err

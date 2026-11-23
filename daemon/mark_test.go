@@ -224,6 +224,43 @@ func TestForkFull(t *testing.T) {
 	}
 }
 
+// A merged task forks its conversation alone, under the title given, onto a
+// fresh clone of the branch its work went into.
+func TestForkMerged(t *testing.T) {
+	task, _ := markTask(t)
+	task.info.Title = "Do the thing"
+	transcript(t, task, "s.jsonl", "one", "two")
+	task.mark("Agent", "did the thing")
+	id := lastMark(t, task)
+	write(t, filepath.Join(task.repoDir(), "a.txt"), "work of the task\n")
+	task.mark("Agent", "did more")
+	if err := task.dropWorkspace(); err != nil {
+		t.Fatal(err)
+	}
+	task.info.Phase = PhaseMerged
+
+	if _, err := task.UsePoint(Use{Chat: id, Work: id}); err == nil {
+		t.Error("a merged task was put back")
+	}
+	tid, err := task.UsePoint(Use{Fork: true, Title: "Again", Chat: id, Work: id})
+	if err != nil {
+		t.Fatal(err)
+	}
+	fork := task.p.tasks[tid]
+	if fork.info.Title != "Again" {
+		t.Errorf("the fork is called %q", fork.info.Title)
+	}
+	if body := readFile(filepath.Join(fork.repoDir(), "a.txt")); body != "one\n" {
+		t.Errorf("the fork's a.txt is %q, want the branch's own", body)
+	}
+	if !fork.info.Started || readFile(filepath.Join(fork.claudeDir(), "projects", "-work", "s.jsonl")) != "one\ntwo\n" {
+		t.Error("the fork does not carry the conversation on")
+	}
+	if len(fork.info.Pending) != 1 || fork.info.Pending[0].Key != "point" {
+		t.Errorf("the fork's agent was not told its work is merged: %+v", fork.info.Pending)
+	}
+}
+
 // The start point, which every task opens on: rewinding to it leaves a task
 // with nothing said, nothing remembered and nothing built — and hands the
 // description back to the composer, it being a message like any other.

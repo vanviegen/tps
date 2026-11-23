@@ -404,6 +404,16 @@ once it is ready, as the rules say. The container is a new one: anything install
 hand rather than through Containerfile.dev is gone.`, name, dir)
 }
 
+// mergedPointPrompt is pointPrompt for the fork of a merged task, whose work is
+// on the default branch now rather than in steps of its own.
+func mergedPointPrompt(branch string) string {
+	return fmt.Sprintf(`This conversation has been put back to an earlier point, deliberately: what came after it
+is no longer yours to remember. The task's work, what came after that point included, has since
+been merged into %s, and /work is a fresh clone of it. Read that work — git log, git show — before
+you build on or change any of it, and take it as given rather than as something to redo or to
+explain. What you do from here becomes a commit of its own.`, branch)
+}
+
 // pointPrompt is what an agent is told when save points left it out of step
 // with the tree in front of it: the conversation and the code went back to
 // different points (or the code was left be), so what it remembers and what

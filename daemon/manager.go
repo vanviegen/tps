@@ -948,7 +948,8 @@ type ref struct {
 	Entry string `json:"entry"`
 	Work  string `json:"work"`
 	Fork  bool   `json:"fork"`
-	Turn  int    `json:"turn"` // chatTurn: which, counting what the user said
+	Title string `json:"title"` // usePoint: the fork's
+	Turn  int    `json:"turn"`  // chatTurn: which, counting what the user said
 	// What a dashboard attaches to a message (see uploads.go).
 	Files  []ChatFile `json:"files"`
 	Commit string     `json:"commit"` // deploy: what to deploy, the tip for none
@@ -1117,7 +1118,7 @@ func (m *Manager) Cmds() map[string]hub.CmdHandler {
 		// somewhere, and only differ in where (see UsePoint). The reply names
 		// the task it landed in, so the dashboard can go there.
 		"usePoint": withTask(func(t *Task, r ref, partial map[string]any) (any, error) {
-			return t.UsePoint(Use{Fork: r.Fork, Chat: r.Entry, Work: r.Work})
+			return t.UsePoint(Use{Fork: r.Fork, Title: r.Title, Chat: r.Entry, Work: r.Work})
 		}),
 		// Exit once idle and let the UI start the binary it wants; containers stay up and are reused.
 		"restart": func(raw json.RawMessage) (any, error) {

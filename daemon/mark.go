@@ -309,17 +309,26 @@ func nextPrompt(rest []byte) string {
 // discussion of code that is gone. Forking does the same to a copy and leaves
 // this task be.
 type Use struct {
-	Fork bool   // to a second task, rather than to this one
-	Chat string // the point the chat log and the agent's memory end at
-	Work string // the point whose step the working tree and the steps go back to; none leaves them be
+	Fork  bool   // to a second task, rather than to this one
+	Title string // the fork's
+	Chat  string // the point the chat log and the agent's memory end at
+	Work  string // the point whose step the working tree and the steps go back to; none leaves them be
 }
 
 // UsePoint is the one way a save point is acted on. It answers with the task
 // the state landed in (this one, or the fork it made), whose composer is
-// offered the message that set the undone run off (see nextPrompt).
+// offered the message that set the undone run off (see nextPrompt). A merged
+// task has no workspace left, and its work is on the default branch: it only
+// forks, the conversation alone, onto a fresh clone of that branch.
 func (t *Task) UsePoint(use Use) (tid string, err error) {
 	defer t.p.m.work()()
-	if !t.hasWorkspace() {
+	merged := t.phase() == PhaseMerged
+	if merged {
+		if !use.Fork {
+			return "", errors.New("a merged task is not put back; fork it instead")
+		}
+		use.Work = ""
+	} else if !t.hasWorkspace() {
 		return "", errors.New("This task has no workspace to work from; pick it up first")
 	}
 	// A finished task keeps its conversation compressed; this reads from the
@@ -349,11 +358,13 @@ func (t *Task) UsePoint(use Use) (tid string, err error) {
 	// Two points apart, the agent's memory and the tree in front of it no
 	// longer agree, and it has to be told which way.
 	prompt := ""
-	if c != w {
+	if merged {
+		prompt = mergedPointPrompt(t.p.defaultBranch)
+	} else if c != w {
 		prompt = pointPrompt(w > c)
 	}
 	if use.Fork {
-		return t.fork(chat, work, log, prompt)
+		return t.fork(use.Title, chat, work, log, prompt, merged)
 	}
 	if err := t.revert(chat, work, log[:chat.at], prompt); err != nil {
 		return t.tid, err
@@ -453,39 +464,23 @@ func (p *Project) newForkL(src *TaskInfo, title string) *Task {
 
 // fork is the same rewind, done to a copy: a new task in the same project that
 // starts where this one is, put back to the points. This task is left exactly
-// as it is — a fork is the answer to "what if", where reverting is "no".
-func (t *Task) fork(chat chatPoint, work *chatPoint, log []byte, prompt string) (string, error) {
+// as it is — a fork is the answer to "what if", where reverting is "no". The
+// fork of a merged task gets no work of this one's: it starts on a fresh clone.
+// The title is the one given, or forkTitleL's.
+func (t *Task) fork(title string, chat chatPoint, work *chatPoint, log []byte, prompt string, merged bool) (string, error) {
 	t.lock()
 	src := *t.info
-	title := t.p.forkTitleL(src.Title)
+	title = cmp.Or(strings.TrimSpace(title), t.p.forkTitleL(src.Title))
 	f := t.p.newForkL(&src, title)
 	t.unlock()
 	if err := os.MkdirAll(f.dir(), 0o755); err != nil {
 		return f.tid, err
 	}
-	// The work first, as a bundle beside the fork's task dir: making the
-	// workspace puts its steps back (see ensureWorkspace), so the save points
-	// the fork's log keeps are ones it can go back to. The tree left alone is
-	// this task's as it stands, made a step of the fork's own on top of the
-	// last one; the point's step is what rewinding it means.
-	repo, tip := t.repoDir(), ""
-	if work != nil {
-		tip = work.Mark.Commit
-	} else {
-		tree, err := writeTree(repo)
-		if err != nil {
+	// The work first, for the workspace to be made from.
+	if !merged {
+		if err := t.bundleFork(f, work); err != nil {
 			return f.tid, err
 		}
-		last, err := lastStep(repo)
-		if err != nil {
-			return f.tid, err
-		}
-		if tip, err = git(repo, "commit-tree", tree, "-p", last, "-m", "Human"); err != nil {
-			return f.tid, err
-		}
-	}
-	if err := t.saveBundle(repo, tip, f.bundleFile()); err != nil {
-		return f.tid, err
 	}
 	// The log the fork opens on, and what the user attached, which it refers to
 	// by the path those files are read at.
@@ -501,8 +496,11 @@ func (t *Task) fork(chat chatPoint, work *chatPoint, log []byte, prompt string) 
 	if err := rewindTranscripts(f.claudeDir(), chat.Mark.Claude); err != nil {
 		return f.tid, err
 	}
-	if err := t.openFork(f, fmt.Sprintf("Forked from %q, at its save point %q", src.Title, oneLine(chat.Text, 60)),
-		fmt.Sprintf("Forked from this point into %q", title)); err != nil {
+	note := fmt.Sprintf("Forked from %q, at its save point %q", src.Title, oneLine(chat.Text, 60))
+	if merged {
+		note += fmt.Sprintf(": that task is merged, and the workspace is a fresh clone of %s", t.p.defaultBranch)
+	}
+	if err := t.openFork(f, note, fmt.Sprintf("Forked from this point into %q", title)); err != nil {
 		return f.tid, err
 	}
 	f.lock()
@@ -515,6 +513,31 @@ func (t *Task) fork(chat chatPoint, work *chatPoint, log []byte, prompt string) 
 	f.offerDraftL(nextPrompt(log[chat.at:]))
 	f.unlock()
 	return f.tid, nil
+}
+
+// bundleFork puts the fork's work beside its task dir, as a bundle: making the
+// workspace puts its steps back (see ensureWorkspace), so the save points the
+// fork's log keeps are ones it can go back to. The tree left alone is this
+// task's as it stands, made a step of the fork's own on top of the last one;
+// the point's step is what rewinding it means.
+func (t *Task) bundleFork(f *Task, work *chatPoint) error {
+	repo := t.repoDir()
+	if work != nil {
+		return t.saveBundle(repo, work.Mark.Commit, f.bundleFile())
+	}
+	tree, err := writeTree(repo)
+	if err != nil {
+		return err
+	}
+	last, err := lastStep(repo)
+	if err != nil {
+		return err
+	}
+	tip, err := git(repo, "commit-tree", tree, "-p", last, "-m", "Human")
+	if err != nil {
+		return err
+	}
+	return t.saveBundle(repo, tip, f.bundleFile())
 }
 
 // openFork brings a task made from this one to life, once its files are in
