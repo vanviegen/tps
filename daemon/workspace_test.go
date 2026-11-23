@@ -448,6 +448,31 @@ func TestReplantLeavesConflictsInTheFiles(t *testing.T) {
 	}
 }
 
+// Paths .gitattributes marks merge=main or merge=task take that side's version
+// instead of conflicting.
+func TestReplantTakesTheSideGitattributesNames(t *testing.T) {
+	task, origin := testTask(t)
+	commitUpstream(t, origin, "attributes", map[string]string{".gitattributes": "gen.* merge=main\nlock merge=task\n", "gen.x": "base\n", "lock": "base\n"})
+	if err := task.ensureWorkspace(); err != nil {
+		t.Fatal(err)
+	}
+	writeWork(t, task, "gen.x", "task\n")
+	writeWork(t, task, "lock", "task\n")
+	commitUpstream(t, origin, "upstream", map[string]string{"gen.x": "upstream\n", "lock": "upstream\n"})
+	conflicts, _, err := task.replant(task.repoDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(conflicts) != 0 {
+		t.Errorf("conflicts %v", conflicts)
+	}
+	for name, want := range map[string]string{"gen.x": "upstream\n", "lock": "task\n"} {
+		if got := readFile(filepath.Join(task.repoDir(), name)); got != want {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+}
+
 // A change made the same way on both sides merges cleanly, and is named all
 // the same — the same version bump, say — but a line that says nothing (a
 // brace) does not count, and neither does a file only one side changed.

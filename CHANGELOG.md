@@ -13,6 +13,9 @@
 - A merged task forks from any of its save points: the conversation alone,
   onto a fresh clone of the default branch, its work being in already. The
   fork dialog asks for the new task's title, prefilled with the usual one.
+- Paths a project's `.gitattributes` marks `merge=main` or `merge=task` take
+  that side's version when merging, rather than conflicting and sending the
+  agent in.
 - Fixes: the seconds beside "Thinking" and the like count from when
   that began, not from when the task was opened.
 

@@ -1883,7 +1883,9 @@ func (t *Task) plant(repo string) ([]string, error) {
 	}
 	var conflicts []string
 	onto := t.upstream()
-	_, err := git(repo, "merge", "--quiet", "--no-commit", onto)
+	// Paths a project's .gitattributes marks merge=task or merge=main merge
+	// as that side has them, conflicts and all.
+	_, err := git(repo, "-c", "merge.task.driver=true", "-c", "merge.main.driver=cp %B %A", "merge", "--quiet", "--no-commit", onto)
 	if out, _ := git(repo, "diff", "--name-only", "-z", "--diff-filter=U"); out != "" {
 		conflicts, err = splitNul(out), nil
 	}
