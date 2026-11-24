@@ -218,6 +218,7 @@ func NewManager(h *hub.Hub, exit func(code int)) *Manager {
 		}
 		if t := p.tasks[tid]; t != nil {
 			if count > 0 && t.viewers == 0 {
+				go t.ensureChat()
 				go t.refreshChanges()
 			}
 			t.viewers = count

@@ -142,6 +142,7 @@ type TaskInfo struct {
 	AfterMerge    bool           `json:"afterMerge,omitempty"`        // it is merged, and its agent was sent back in as it asked (see carryOn)
 	AwaitDeploy   string         `json:"awaitDeploy,omitempty"`       // the commit it merged as, whose deploy sends the agent back in (see landed)
 	Requested     string         `json:"requested,omitempty"`         // the task whose agent asked for this one, until the user has opened it (see board.go)
+	Bundled       []change       `json:"bundled,omitempty"`           // what the bundle of a parked task changes, read once (see bundleChanges)
 
 	// Pending is what the agent is told the next time it is sent in: things
 	// that happened to its workspace while it wasn't running.
@@ -210,7 +211,6 @@ type Task struct {
 	live         map[int]portProbe // by container port: what answers there (see checkLive)
 	checkingLive bool
 	refreshing   bool     // a changes overview is being computed
-	bundled      []change // what the bundle beside a parked task changes, once read (see bundleChanges); cloneMu guards it
 	ending       bool     // its wait is being ended (see endWait), so it isn't ended twice
 	behind       int      // commits on the default branch the workspace doesn't have yet (see refreshBehind)
 	merging      bool     // its merge is under way: TPS at it, or the agent it sent in (see queue.go)
@@ -251,7 +251,7 @@ func (t *Task) dir() string           { return filepath.Join(t.p.tasksDir(), t.t
 func (t *Task) repoDir() string       { return filepath.Join(t.dir(), "repo") }
 func (t *Task) chatFile() string      { return filepath.Join(t.dir(), "chat.jsonl") }
 func (t *Task) bundleFile() string    { return filepath.Join(t.dir(), "work.bundle") }
-func (t *Task) archiveFile() string   { return filepath.Join(t.dir(), "archive.tar.gz") }
+func (t *Task) archiveFile() string   { return filepath.Join(t.dir(), "archive.tar.xz") }
 func (t *Task) containerName() string { return "tps-" + t.p.pid + "-" + t.tid }
 func (t *Task) workingL() bool        { return t.session != nil && t.session.TurnActive() }
 func (t *Task) touchL()               { t.lastActivity = time.Now() }
@@ -536,24 +536,31 @@ func (t *Task) setPhaseL(phase Phase) {
 
 // --- chat log (no manager lock needed) ---
 
+// The hub holds a task's chat log once it is loaded, the first time it is
+// needed (see ensureChat); an entry goes to the hub and the file under chatMu,
+// so that loading it never misses one or reads one twice.
+
 func (t *Task) addEntry(e *ChatEntry) {
+	t.chatMu.Lock()
+	defer t.chatMu.Unlock()
 	t.p.m.hub.Chat(t.key(), hub.Entry{ID: e.ID, K: e.K, V: e})
 	t.appendChat(e)
 }
 
 // updateEntry re-sends a changed entry (a tool call that got its result); it replaces by id.
 func (t *Task) updateEntry(e *ChatEntry) {
+	t.chatMu.Lock()
+	defer t.chatMu.Unlock()
 	t.p.m.hub.ChatUpdate(t.key(), hub.Entry{ID: e.ID, K: e.K, V: e})
-	t.appendChat(e) // appended again; loadChat keeps the last version per id
+	t.appendChat(e) // appended again; readChat keeps the last version per id
 }
 
+// appendChat writes an entry to the chat log file. The caller holds chatMu.
 func (t *Task) appendChat(e *ChatEntry) {
 	if !exists(t.dir()) {
 		return
 	}
 	raw, _ := json.Marshal(e)
-	t.chatMu.Lock()
-	defer t.chatMu.Unlock()
 	f, err := os.OpenFile(t.chatFile(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return
@@ -583,6 +590,7 @@ func (t *Task) serviceNote(s serviceState, text string) {
 // lastNote is the text of the chat log's newest entry, if that is a note: one
 // made since the log was read in, or one read back from the file.
 func (t *Task) lastNote() string {
+	t.ensureChat()
 	e, ok := t.p.m.hub.LastChat(t.key())
 	if !ok {
 		return ""
@@ -664,14 +672,25 @@ func (t *Task) takePendingL(text string) string {
 // loadChat publishes the chat log.
 func (t *Task) loadChat() { t.p.m.hub.SetChat(t.key(), t.readChat()) }
 
+// ensureChat publishes the chat log unless the hub holds it already: what a
+// task being watched, or asked for its last note, needs. Logs are not read
+// at startup, there being as many as tasks ever finished.
+func (t *Task) ensureChat() {
+	t.chatMu.Lock()
+	defer t.chatMu.Unlock()
+	if !t.p.m.hub.ChatLoaded(t.key()) {
+		t.loadChat()
+	}
+}
+
 // readChat reads the chat log, the last version of each entry: the file, or —
 // for a finished task, whose data is compressed — the copy in its archive,
 // followed by whatever was said since (a note made then is appended beside
 // the archive; see unarchive).
 func (t *Task) readChat() []hub.Entry {
 	var readers []io.Reader
-	if exists(t.archiveFile()) {
-		if r, err := runCmd([]string{"tar", "-xOzf", t.archiveFile(), "chat.jsonl"}, RunOpts{}); err == nil {
+	if archive := t.archiveAt(); archive != "" {
+		if r, err := runCmd([]string{"tar", "-xOf", archive, "chat.jsonl"}, RunOpts{}); err == nil {
 			readers = append(readers, strings.NewReader(r.Out))
 		}
 	}
@@ -2038,16 +2057,23 @@ func (t *Task) unbundle(repo string) error {
 	if err := t.checkoutStep(repo, tip); err != nil {
 		return err
 	}
-	t.bundled = nil
+	t.lock()
+	t.info.Bundled = nil
+	t.p.m.saveL()
+	t.unlock()
 	return os.Remove(t.bundleFile())
 }
 
 // bundleChanges lists what a parked task's bundle changes, read in a scratch
-// clone that borrows the project repo's objects: once, the bundle staying as
-// it is for as long as the task is parked. The caller holds cloneMu.
+// clone that borrows the project repo's objects: once, and kept with the
+// task's info, the bundle staying as it is for as long as the task is parked.
+// The caller holds cloneMu.
 func (t *Task) bundleChanges() ([]change, error) {
-	if t.bundled != nil {
-		return t.bundled, nil
+	t.lock()
+	bundled := t.info.Bundled
+	t.unlock()
+	if bundled != nil {
+		return bundled, nil
 	}
 	tmp, err := os.MkdirTemp("", "tps-bundle-*")
 	if err != nil {
@@ -2065,16 +2091,32 @@ func (t *Task) bundleChanges() ([]change, error) {
 	if err != nil {
 		return nil, err
 	}
-	t.bundled = parseNumstat(out)
-	return t.bundled, nil
+	bundled = parseNumstat(out)
+	t.lock()
+	t.info.Bundled = bundled
+	t.p.m.saveL()
+	t.unlock()
+	return bundled, nil
 }
 
 // --- parked tasks: put away, and picked up again ---
 
 // archived is what a parked task keeps besides its bundle, compressed into
 // one archive: claude's state, the chat log, the files the user attached, and
-// the services' last output.
+// the services' last output. Of claude's state, the skills it syncs from the
+// account are left out: megabytes a task, which claude fetches again anyway.
 var archived = []string{"claude", "chat.jsonl", "uploads", "services"}
+
+// archiveAt is the task's archive, "" when it has none: its archiveFile, or
+// the gzipped one of a release before 0.7.0, which archive redoes.
+func (t *Task) archiveAt() string {
+	for _, file := range []string{t.archiveFile(), filepath.Join(t.dir(), "archive.tar.gz")} {
+		if exists(file) {
+			return file
+		}
+	}
+	return ""
+}
 
 // park puts a finished or muted task's data away, so that a task nobody looks
 // at costs as little disk as it can: the workspace goes — with its work kept
@@ -2137,6 +2179,9 @@ func (t *Task) archive() error {
 	if exists(t.archiveFile()) {
 		return nil
 	}
+	if err := t.unarchive(); err != nil { // an older release's archive, done again
+		return err
+	}
 	t.chatMu.Lock()
 	defer t.chatMu.Unlock()
 	var names []string
@@ -2149,7 +2194,7 @@ func (t *Task) archive() error {
 		return nil
 	}
 	tmp := t.archiveFile() + ".tmp"
-	if _, err := runCmd(append([]string{"tar", "-C", t.dir(), "-czf", tmp}, names...), RunOpts{}); err != nil {
+	if _, err := runCmd(append([]string{"tar", "-C", t.dir(), "--exclude=claude/skills/synced", "-cJf", tmp}, names...), RunOpts{}); err != nil {
 		os.Remove(tmp)
 		return err
 	}
@@ -2167,13 +2212,14 @@ func (t *Task) archive() error {
 // unarchive is archive undone. A note made meanwhile went to a chat log of
 // its own beside the archive (see appendChat); it follows the archived one.
 func (t *Task) unarchive() error {
-	if !exists(t.archiveFile()) {
+	archive := t.archiveAt()
+	if archive == "" {
 		return nil
 	}
 	t.chatMu.Lock()
 	defer t.chatMu.Unlock()
 	since, _ := os.ReadFile(t.chatFile())
-	if _, err := runCmd([]string{"tar", "-C", t.dir(), "-xzf", t.archiveFile()}, RunOpts{}); err != nil {
+	if _, err := runCmd([]string{"tar", "-C", t.dir(), "-xf", archive}, RunOpts{}); err != nil {
 		return err
 	}
 	if len(since) > 0 {
@@ -2187,7 +2233,7 @@ func (t *Task) unarchive() error {
 			return err
 		}
 	}
-	return os.Remove(t.archiveFile())
+	return os.Remove(archive)
 }
 
 // ensureWorkspace gives the task a workspace with its work in it, if it has
@@ -2343,6 +2389,7 @@ func (t *Task) Discard() error {
 	t.info.ReviewLoop = 0
 	t.setReviewL("")
 	t.info.Pending = nil // nothing of the old workspace is left to tell
+	t.info.Bundled = nil
 	t.p.m.hub.SetChat(t.key(), nil)
 	t.pubL("changes", nil)
 	t.setPhaseL(PhasePlan)

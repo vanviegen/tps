@@ -38,6 +38,8 @@ func TestHub(t *testing.T) {
 	if h.Get("projects", "p") == nil || h.Get("nope", "x") != nil {
 		t.Error("get")
 	}
+	h.Chat("p/1", Entry{V: "not loaded"}) // its file has it, for loading to read
+	h.SetChat("p/1", nil)
 	h.Chat("p/1", Entry{V: "a"})
 	h.Chat("p/1", Entry{ID: "i", V: "b1"})
 	h.ChatUpdate("p/1", Entry{ID: "i", V: "b2"})
@@ -74,6 +76,7 @@ func contains(list []string, s string) bool {
 // rest folding into gaps that read back as such.
 func TestFold(t *testing.T) {
 	h := New(nil)
+	h.SetChat("p/1", nil)
 	h.Chat("p/1", Entry{K: "mark", V: "start"})
 	h.Chat("p/1", Entry{K: "user", V: "do it"})
 	for i := 0; i < chatKeep; i++ {

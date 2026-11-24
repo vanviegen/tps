@@ -44,6 +44,7 @@ func TestBoardRequests(t *testing.T) {
 	if made == nil || made.info.Phase != PhasePlan || made.info.Requested != "Use the fix" || made.info.Description != "Do" {
 		t.Fatalf("the task made: %+v", made)
 	}
+	task.ensureChat()
 	if e, ok := task.p.m.hub.LastChat(task.key()); !ok || e.K != "task" {
 		t.Errorf("the log ends in %+v", e)
 	}

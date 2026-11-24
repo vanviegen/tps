@@ -177,18 +177,24 @@ func (h *Hub) get(path ...string) any {
 	return cur
 }
 
-// Chat appends an entry to a task's log and streams it to the watchers.
+// Chat appends an entry to a task's log and streams it to the watchers. A log
+// not loaded yet takes nothing: loading it reads the entry from its file.
 func (h *Hub) Chat(key string, e Entry) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.appendChat(key, e)
+	if _, ok := h.chats[key]; ok {
+		h.appendChat(key, e)
+	}
 }
 
 // ChatUpdate re-sends a changed entry; it replaces the newest one with the same id.
 func (h *Hub) ChatUpdate(key string, e Entry) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	log := h.chats[key]
+	log, ok := h.chats[key]
+	if !ok {
+		return
+	}
 	for i := len(log) - 1; i >= 0; i-- {
 		if log[i].ID == e.ID {
 			log[i] = e
@@ -199,12 +205,21 @@ func (h *Hub) ChatUpdate(key string, e Entry) {
 	h.appendChat(key, e)
 }
 
-// SetChat replaces a task's whole log (initial load, or a discard).
+// SetChat replaces a task's whole log (loading it, or a discard).
 func (h *Hub) SetChat(key string, entries []Entry) {
 	h.mu.Lock()
 	defer h.mu.Unlock()
-	h.chats[key] = fold(entries)
+	h.chats[key] = fold(entries) // loaded, even when nil
 	h.toWatchers(key, h.replay(key))
+}
+
+// ChatLoaded says whether a task's log is held: logs are loaded when first
+// needed (see SetChat), and until then a watcher gets no replay.
+func (h *Hub) ChatLoaded(key string) bool {
+	h.mu.Lock()
+	defer h.mu.Unlock()
+	_, ok := h.chats[key]
+	return ok
 }
 
 // LastChat is the newest entry of a task's log, if it has one.
@@ -369,8 +384,10 @@ func (h *Hub) Handle(c *Client, raw []byte) {
 		h.mu.Lock()
 		if msg.On {
 			c.watches[key] = true
-			replay, _ := json.Marshal(h.replay(key))
-			c.send(replay)
+			if _, ok := h.chats[key]; ok {
+				replay, _ := json.Marshal(h.replay(key))
+				c.send(replay)
+			}
 		} else {
 			delete(c.watches, key)
 		}

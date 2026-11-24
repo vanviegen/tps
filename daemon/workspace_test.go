@@ -539,6 +539,45 @@ func TestMergeTakesItsMessageFromTheWorkspace(t *testing.T) {
 	}
 }
 
+// The gzipped archive of an older release is done again as the current one,
+// leaving out the skills claude syncs; the chat log, read only once it is
+// asked for, comes out of either.
+func TestArchiveRedoesAnOlderOne(t *testing.T) {
+	task, _ := testTask(t)
+	transcript(t, task, "s.jsonl", "what the agent remembers")
+	synced := filepath.Join(task.claudeDir(), "skills", "synced", "x")
+	if err := os.MkdirAll(synced, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	task.note("said long ago")
+	if task.p.m.hub.ChatLoaded(task.key()) {
+		t.Error("the chat log was loaded before it was asked for")
+	}
+	legacy := filepath.Join(task.dir(), "archive.tar.gz")
+	runCmd([]string{"tar", "-C", task.dir(), "-czf", legacy, "claude", "chat.jsonl"}, RunOpts{})
+	os.RemoveAll(task.claudeDir())
+	os.Remove(task.chatFile())
+	task.ensureChat()
+	if last := task.lastNote(); last != "said long ago" {
+		t.Errorf("the old archive's chat log: %q", last)
+	}
+	if err := task.archive(); err != nil {
+		t.Fatal(err)
+	}
+	if exists(legacy) || !exists(task.archiveFile()) || exists(task.claudeDir()) {
+		t.Fatal("the old archive was not done again")
+	}
+	if entries := task.readChat(); len(entries) != 1 {
+		t.Errorf("the chat log after: %d entries", len(entries))
+	}
+	if err := task.unarchive(); err != nil {
+		t.Fatal(err)
+	}
+	if exists(synced) || !exists(filepath.Join(task.claudeDir(), "projects", "-work", "s.jsonl")) {
+		t.Error("the archive kept the synced skills, or lost the transcript")
+	}
+}
+
 // Closed without merging, a task keeps its work as a bundle and its data
 // compressed, and nothing else; picked up again, the work is back as it was —
 // its commits, and what was uncommitted — and so is the conversation.
@@ -570,6 +609,9 @@ func TestCloseKeepsABundle(t *testing.T) {
 	if err != nil || len(changes) != 2 {
 		t.Errorf("changes of the bundle: %v, %v", changes, err)
 	}
+	if len(task.info.Bundled) != 2 {
+		t.Errorf("the bundle's changes were not kept with the task: %v", task.info.Bundled)
+	}
 	task.note("while closed") // beside the archive; kept
 	if entries := task.readChat(); len(entries) < 2 {
 		t.Errorf("the chat log was not read from the archive: %d entries", len(entries))
@@ -595,7 +637,7 @@ func TestCloseKeepsABundle(t *testing.T) {
 	if exists(filepath.Join(repo, "b.txt")) {
 		t.Error("the work was moved onto the latest branch")
 	}
-	if exists(task.bundleFile()) || exists(task.archiveFile()) || !exists(task.chatFile()) || !exists(task.claudeDir()) {
+	if exists(task.bundleFile()) || task.info.Bundled != nil || exists(task.archiveFile()) || !exists(task.chatFile()) || !exists(task.claudeDir()) {
 		t.Error("the task's data did not come back out of the archive")
 	}
 	log := readFile(task.chatFile())

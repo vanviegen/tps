@@ -179,7 +179,6 @@ func (p *Project) init() error {
 		p.m.mu.Lock()
 		p.tasks[tid] = t
 		p.m.mu.Unlock()
-		t.loadChat()
 		if t.hasWorkspace() {
 			worked = append(worked, t)
 			if err := matchRemotes(t.repoDir(), p.dir()); err != nil {
@@ -217,6 +216,9 @@ func (p *Project) init() error {
 		}
 		t.adoptL()
 		t.publishL()
+		if info.Bundled != nil && !t.hasWorkspace() {
+			t.pubL("changes", info.Bundled) // read before, and the same as long as the task is parked
+		}
 		p.m.mu.Unlock()
 	}
 	go func() {
