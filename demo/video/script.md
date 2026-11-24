@@ -43,7 +43,7 @@ is sped up to fit its line, with a ⏩ badge in the corner saying how much.
 | 3.3 | I can review changes in VS Code, providing feedback to the agent or making some changes of my own. | The first task's VS Code: its source control, `snip.py` open. | Zoom on VS Code. |
 | 3.4 | The complete change set shows up as uncommitted in git, so it's easy to evaluate as a whole. | The list of changes. | Zoom on the list. |
 | 3.5 | But there is also a branch that contains a commit for every step in the task's conversation. | The chat's *Save point*s: each turn's commit on that branch, its id beside it. | Zoom on the save points, ringed. |
-| 3.6 | TPS can run services within the container that can expose ports to your localhost, allowing you to test-drive changes to the web apps. | The task menu, the `app` service started; the pointer on its port button, and the app opens in a VS Code tab. | Whole window, then onto the app in VS Code. |
+| 3.6 | TPS can run services within the container that can expose ports to your localhost, allowing you to test-drive changes to the web apps. | The task menu, the `app` service started; the pointer on its port button, which opens the app in a new browser tab. | Whole window, then onto the port button. |
 
 ## 4. Landing it
 

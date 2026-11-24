@@ -254,7 +254,7 @@ export default [
 	async d => d.go(project),
 
 	// The agent left the app running; stopped, it is started on camera, and
-	// VS Code sees its port open.
+	// its port's button shows up.
 	async d => {
 		await d.click(await d.card(1));
 		await d.page.getByLabel('Task menu').click();
@@ -277,10 +277,7 @@ export default [
 		const port = d.page.getByLabel('Port 8000');
 		await port.waitFor({ timeout: 120_000 });
 		await d.point(port);
-		const preview = (await vscode(d)).locator('iframe.webview').first();
-		await preview.waitFor({ timeout: 60_000 });
-		await d.page.waitForTimeout(800);
-		await d.zoom(preview, { pad: 30, max: 2.2 });
+		await d.zoom(port, { pad: 30, max: 2.2 });
 		await d.page.waitForTimeout(1500);
 	} },
 

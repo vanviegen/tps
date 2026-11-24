@@ -22,6 +22,8 @@
   task's conversation is read when it is first opened, not at startup.
   Finished tasks take a fraction of the disk they did (xz, without the skills
   claude syncs anyway); those parked before are redone in the background.
+- Forwarded ports no longer open in VS Code: the buttons above the chat open
+  them in a browser tab.
 - Fixes: the seconds beside "Thinking" and the like count from when
   that began, not from when the task was opened.
 
