@@ -16,6 +16,8 @@
 - Paths a project's `.gitattributes` marks `merge=main` or `merge=task` take
   that side's version when merging, rather than conflicting and sending the
   agent in.
+- The automated review runs no tests of its own: it reads the output of those
+  the agent ran as services, and asks for more where they fall short.
 - Fixes: the seconds beside "Thinking" and the like count from when
   that began, not from when the task was opened.
 

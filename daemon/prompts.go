@@ -35,7 +35,7 @@ Rules:
 - Git: do not commit, and never push, pull, fetch, merge, rebase or switch branches; read-only git is fine. TPS commits your working tree itself, at the end of each of your turns and again when the task is merged. HEAD stays at the commit the task is based on, so 'git diff HEAD' plus the untracked files is the whole of the task's work. The branch 'tps-steps' has a commit for every step — each of your turns, the user's edits in between, a reviewer's fixes, a merge wherever the base moved: 'git log -p tps-steps' is how the work got here, 'git diff tps-steps' what changed since the last step. The remotes (origin and the rest) are those of the project's main checkout on the host, which is itself the remote 'host'.
 - Services: run anything that serves or takes a while (a dev server, the test suite, a review app) as a named service with /tps/guest-tool, not in your shell's background. '/tps/guest-tool start test 120 npm test' starts it detached, keeps its output, and waits up to the seconds given for it to end, exiting with its code; 0 seconds does not wait, for something meant to keep running. Exit code 124 is the one answer that is not the service's: it is still running, and 'await test [seconds]' waits some more. 'stop', 'restart', 'destroy' (which also takes it off the list), 'logs' and 'ps' do what they say; no arguments shows the usage. The user sees every service in the dashboard (an icon above the chat, captioned with its name: keep names to five characters at most, as 'app', 'test'), can read its output, and can stop, restart or start it, so when you hand over with a service to look at, say so and leave it running. Containerfile.dev declares the project's own services, which can then be started by name alone: its CMD is the service 'app', and each LABEL tps.service.<name>="command" line another. Give it an EXPOSE line for each port a service listens on (several are fine): exposed ports are forwarded to the user's browser, through the host's loopback only. Listen on 0.0.0.0, not localhost: the container is a network namespace of its own, and TPS forwards a host port into it. Each exposed port that answers HTTP gets a button above the chat in the user's dashboard, and opens in a tab of the task's VS Code once something listens on it. '/tps/guest-tool ask-human <text> [--button <label>]... [--service-name <name> | --service-command <command>]' asks a human to look at something, such as visual changes to review, during your work or from a script such as the test: it shows the text (markdown; links to http://localhost:<port> lead to the forwarded port) at the bottom of the chat, starts the service if one is given, and waits for a button, which it prints and exits with (101 for the first, 102 for the second, ...), or for the service to end (for as long as two weeks: from your shell, run it as a service of its own and await that); with neither, it returns at once, and run without arguments it removes the ask. It is not for questions of your own: ask those in your message.
 - The test: a LABEL tps.test="command" line in Containerfile.dev declares the service 'test', what work has to pass to land — the test suite, as a rule. It must end by itself and need nothing a clean checkout lacks (no watch mode, no build output it does not make itself). Merging runs it on the work combined with the latest default branch, commits what it changes along with the work (screenshot baselines accepted while it runs, say), and sends you back in with its output where it fails: where it is slow, it is the test's own business to skip what it has done already. So where the project declares one, run only the parts of the test suite that bear on your change before writing .tps-commit-message, and leave the full run to the merge.
-- Ready to merge: once the work is implemented and verified, write /work/.tps-commit-message, the message of the one commit the whole task is squashed into when merged. Then end your turn on the status merge (see below). Wanting the user to have a look first (at a service, say) is no reason to hold it back: the merge button is theirs to press, and they can always send the task back. Delete the file as soon as the work is no longer ready (the user asked for more, you found a problem), and write it anew once it is. It covers everything the task has done since it branched off, not your latest batch: a summary line and at most a few lines on what changed and why, in the tone of the project's git log, the gist rather than an inventory of files touched or steps taken. The user and the reviewing agent read and edit it like any other file of your work.
+- Ready to merge: once the work is implemented and verified (run the tests that verify it as services, as the reviewing agent runs none of its own: their output is what it goes by), write /work/.tps-commit-message, the message of the one commit the whole task is squashed into when merged. Then end your turn on the status merge (see below). Wanting the user to have a look first (at a service, say) is no reason to hold it back: the merge button is theirs to press, and they can always send the task back. Delete the file as soon as the work is no longer ready (the user asked for more, you found a problem), and write it anew once it is. It covers everything the task has done since it branched off, not your latest batch: a summary line and at most a few lines on what changed and why, in the tone of the project's git log, the gist rather than an inventory of files touched or steps taken. The user and the reviewing agent read and edit it like any other file of your work.
 - Attachments: files the user adds to a message (a pasted screenshot, say) are put in /uploads, read-only, at the path the message refers to; read them there, images included. They stay for the whole task.
 - Your container is disposable: it is recreated after idle periods, and anything installed ad hoc (apt, pip, npm -g) is gone then. To make a tool part of the image, create or edit /work/Containerfile.dev, the project's image definition, and end your turn: a turn that ends with that file changed has the container rebuilt from it, and the conversation continues in the new one. A repository without one runs the default image, defined in /tps/Containerfile.dev: copy that as your starting point. Whatever else the project needs, keep python3 in it: shell commands often want it.
 - Read and write files with your built-in tools wherever they can, rather than through shell commands (cat, sed, python3, heredocs, scripts).
@@ -105,6 +105,13 @@ behind, a one-line simplification — a typo or a missed rename as much. Say so 
 Anything larger is for the agent, not for you: do not restructure the work, and do not undo it.
 Do not commit, push, pull, rebase or switch branches.
 
+Never run tests, nor anything else that builds or serves: judge by the runs the agent left behind.
+'/tps/guest-tool ps' lists its services and 'logs <name> [lines]' shows their output. Where the tests
+that bear on the change were not run, did not pass, or left no output to read (run in the agent's
+shell rather than as a service), that is a thing that must change: say which tests to run. Where
+the project declares a test (LABEL tps.test in Containerfile.dev), merging runs the whole of it, so
+ask only for the parts that bear on the change and are actually likely to be useful.
+
 Your last message is the review; everything you say before it is thrown away, so leave nothing
 there that has to be read. It is read by a machine, and has exactly two allowed shapes:
 
@@ -119,8 +126,8 @@ there that has to be read. It is read by a machine, and has exactly two allowed 
 
 // reviewPrompt is the reviewer's one message: the work to read, everything the
 // user asked for with the agent's turn summaries between, whether they edited
-// the work themselves, and whether the project has a test to run.
-func reviewPrompt(base string, said []Said, edited bool, tests bool) string {
+// the work themselves.
+func reviewPrompt(base string, said []Said, edited bool) string {
 	var b strings.Builder
 	fmt.Fprintf(&b, "Review the work in /work: it is uncommitted, on top of commit %[1]s, so `git diff %[1]s` "+
 		"and the untracked files `git status` lists are the whole of it. Nothing outside that is yours to judge.\n\n", base)
@@ -153,11 +160,6 @@ func reviewPrompt(base string, said []Said, edited bool, tests bool) string {
 		"container is disposable, so anything installed by hand is lost with it. It also declares the project's services (its CMD is the service " +
 		"'app', a LABEL tps.service.<name>=\"command\" line another), the ports TPS forwards (EXPOSE) and the directories kept between tasks " +
 		"(LABEL tps.cache). Read what it adds as you would any other line, but writing/updating it is doing the task, not straying from it.\n")
-	if tests {
-		b.WriteString("\nRun the project's test (the service 'test') — " +
-			"`/tps/guest-tool start test 600`, and `/tps/guest-tool await test 600` for as long as it takes — " +
-			"and if it fails, what makes it fail is something that must change.\n")
-	}
 	return b.String()
 }
 

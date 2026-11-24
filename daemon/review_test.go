@@ -26,26 +26,20 @@ func TestReviewAccepted(t *testing.T) {
 // The reviewer is given the commit to review against and the user's own words,
 // with the summaries of the agent's turns between them.
 func TestReviewPrompt(t *testing.T) {
-	prompt := reviewPrompt("abc123", []Said{{Text: "make it tidy"}, {Agent: true, Text: "Tidied the parser."}, {Text: "and quick, too"}}, false, false)
+	prompt := reviewPrompt("abc123", []Said{{Text: "make it tidy"}, {Agent: true, Text: "Tidied the parser."}, {Text: "and quick, too"}}, false)
 	for _, want := range []string{"git diff abc123", commitMessageFile, "make it tidy", "and quick, too", "the agent ended a turn: Tidied the parser."} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the prompt should mention %q:\n%s", want, prompt)
 		}
 	}
-	if lone := reviewPrompt("abc123", []Said{{Agent: true, Text: "Did it."}}, false, false); !strings.Contains(lone, "nothing was written down") {
+	if lone := reviewPrompt("abc123", []Said{{Agent: true, Text: "Did it."}}, false); !strings.Contains(lone, "nothing was written down") {
 		t.Errorf("a task nobody wrote for should say so:\n%s", lone)
 	}
 	if strings.Contains(prompt, "^Human$") {
 		t.Errorf("a task the user did not edit should not point at their edits:\n%s", prompt)
 	}
-	if edited := reviewPrompt("abc123", nil, true, false); !strings.Contains(edited, "--grep='^Human$' abc123.."+stepsBranch) {
+	if edited := reviewPrompt("abc123", nil, true); !strings.Contains(edited, "--grep='^Human$' abc123.."+stepsBranch) {
 		t.Errorf("the user's own edits should be pointed out:\n%s", edited)
-	}
-	if strings.Contains(prompt, "service 'test'") {
-		t.Errorf("a project without a test should not mention it:\n%s", prompt)
-	}
-	if tested := reviewPrompt("abc123", nil, false, true); !strings.Contains(tested, "/tps/guest-tool start test") {
-		t.Errorf("the test should be run:\n%s", tested)
 	}
 }
 
