@@ -269,6 +269,7 @@ function drawTask(pid: string, tid: string, $t: any): void {
 			// Collapsed, the row is the title and nothing else: the icon's width is
 			// a word of the title, and what it says — the phase, and the work going
 			// on — the tooltip spells out, along with the rest of the title itself.
+			// Expanded, the tooltip is the title in full, which the row may clip.
 			if ($ui.collapsed) {
 				S.addTooltip({ placement: 'right', tip: () => {
 					A('div text=', taskTitle($t));
@@ -276,6 +277,7 @@ function drawTask(pid: string, tid: string, $t: any): void {
 				} });
 				return;
 			}
+			S.addTooltip({ placement: 'right', tip: () => A('text=', taskTitle($t)) });
 			drawTaskIcon(pid, $t, { busy: false, color: 'var(--tps-color)' });
 		});
 		A('span.tps-clip', () => A('text=', taskTitle($t)));

@@ -623,8 +623,14 @@ function drawTaskHeader(pid: string, tid: string, $t: any): void {
 		A(`b min-width:0 max-width:40% ${ELLIPSIS} text=`, projectName($state.projects[pid] ?? {}));
 		A(`span flex:1 min-width:0 ${ELLIPSIS} fg:$s-muted`, () => {
 			A(() => A('text=', taskTitle($t)));
-			S.addTooltip({ tip: () => A('div white-space:pre-wrap max-width:32rem max-height:60vh overflow:hidden text=',
-				[taskTitle($t), runText(pid, $t), ($t.description ?? '').trim()].filter(Boolean).join('\n\n')) });
+			// The title is left out where the description starts with it, as a
+			// title drafted from the description does, cut short.
+			S.addTooltip({ tip: () => {
+				const title = taskTitle($t), description = ($t.description ?? '').trim();
+				const lead = description.replace(/^[#\s]+/, '').startsWith(title.replace(/…$/, '')) ? '' : title;
+				A('div white-space:pre-wrap max-width:32rem max-height:60vh overflow:hidden text=',
+					[lead, runText(pid, $t), description].filter(Boolean).join('\n\n'));
+			} });
 		});
 		drawLineCounts($t);
 		drawServiceButtons(pid, tid, $t);

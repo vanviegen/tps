@@ -1711,6 +1711,7 @@ func (t *Task) endAfterMerge(status, summary string, work bool) {
 		message := f.commitMessage()
 		f.lock()
 		f.info.Scheduled, f.info.RunAt = t.info.Scheduled, t.info.RunAt // a run's work goes on unwatched
+		f.info.CommitMessage = "" // which the fork took as is: this names it
 		f.setCommitMessageL(message)
 		f.publishL()
 		f.info.Continue = status == turnMergeAndContinue

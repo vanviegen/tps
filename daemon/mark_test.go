@@ -177,6 +177,7 @@ func TestForkFull(t *testing.T) {
 	task.info.Description = "the description"
 	transcript(t, task, "s.jsonl", "one", "two")
 	write(t, filepath.Join(task.repoDir(), "a.txt"), "forked from here\n")
+	write(t, filepath.Join(task.repoDir(), commitMessageFile), "Do the thing\n")
 	task.mark("Agent", "did the thing")
 	id := lastMark(t, task)
 	point := gitRun(t, task.repoDir(), "rev-parse", stepsBranch)
@@ -191,8 +192,9 @@ func TestForkFull(t *testing.T) {
 	if fork == nil {
 		t.Fatal("the fork is not in the project")
 	}
-	if fork.info.Title != "Do the thing #2" {
-		t.Errorf("the fork is called %q", fork.info.Title)
+	fork.refreshChanges() // which renames a task after a commit message new to it
+	if fork.info.Title != "Do the thing #2" || fork.info.CommitMessage != "Do the thing" {
+		t.Errorf("the fork is called %q, its commit message %q", fork.info.Title, fork.info.CommitMessage)
 	}
 	if fork.info.Description != task.info.Description {
 		t.Error("the fork did not get the description")

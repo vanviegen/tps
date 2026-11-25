@@ -542,7 +542,9 @@ func (t *Task) bundleFork(f *Task, work *chatPoint) error {
 
 // openFork brings a task made from this one to life, once its files are in
 // place: the agent picks up the session its transcripts hold, if any, each
-// log gets its note, and the fork's workspace is made.
+// log gets its note, and the fork's workspace is made. The commit message its
+// work holds is taken as it is, rather than renaming the fork after it (see
+// setCommitMessageL): a fork keeps the title it was given.
 func (t *Task) openFork(f *Task, note, ours string) error {
 	f.lock()
 	f.info.Started = len(f.transcripts()) > 0
@@ -552,6 +554,12 @@ func (t *Task) openFork(f *Task, note, ours string) error {
 	if err := f.ensureWorkspace(); err != nil {
 		return err
 	}
+	message := f.commitMessage()
+	f.lock()
+	f.info.CommitMessage = message
+	f.p.m.saveL()
+	f.pubL("commitMessage", orNil(message))
+	f.unlock()
 	f.loadChat()
 	t.note(ours)
 	go f.refreshChanges()

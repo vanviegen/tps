@@ -24,8 +24,11 @@
   claude syncs anyway); those parked before are redone in the background.
 - Forwarded ports no longer open in VS Code: the buttons above the chat open
   them in a browser tab.
+- Task names in the sidebar show in full in a tooltip.
 - Fixes: the seconds beside "Thinking" and the like count from when
-  that began, not from when the task was opened.
+  that began, not from when the task was opened; a fork keeps the title it
+  was given rather than taking its source's; the tooltip over a task's title
+  no longer repeats a title cut from its description.
 
 ## 0.6.0
 
