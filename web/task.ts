@@ -4,7 +4,7 @@ import * as S from 'staffa';
 import { arrowDownToLine, check, circleSlash, circleStop, flaskConical, flaskConicalOff, folderGit2, gitMerge, menu, plus, refreshCw, rocket, scanEye, sendHorizontal, settings, trash2, user } from 'staffa/icons.js';
 import { acceptFiles, attachButton, drawRefs, removeRef, uploadFiles } from './attach.ts';
 import { bot } from './bot.ts';
-import { drawChat } from './chat.ts';
+import { drawChat, drawMarkdown } from './chat.ts';
 import { codeReady, drawCode } from './code.ts';
 import { $state, chatLog, watch } from './conn.ts';
 import { drawHostNotice } from './hosts.ts';
@@ -731,7 +731,7 @@ export function drawAgent(pid: string, tid: string, $t: any): void {
 		A(() => {
 			const ask = $t.ask;
 			if (!ask) return;
-			drawStrip('primary', relayLinks($t, ask.text), () => {
+			drawStrip('primary', () => drawMarkdown(relayLinks($t, ask.text)), () => {
 				if (!ask.buttons) return;
 				A('div flex-basis:100% display:flex flex-wrap:wrap gap:$2', () => {
 					for (const button of ask.buttons) S.button({ content: button, attrs: '.small', click: () => void cmd('answerAsk', { pid, tid, id: ask.id, button }) });

@@ -152,6 +152,11 @@ const markdown = A.insertCss({
 	img: 'max-width:100% height:auto',
 });
 
+/** Markdown, its links opening in a new tab. */
+export function drawMarkdown(text: string): void {
+	A('div', markdown, 'html=', md.parse(text) as string);
+}
+
 /**
  * A message hides its buttons until it is hovered. They have a column of
  * their own, so they neither cover the text nor make it wrap.
@@ -168,7 +173,7 @@ const copyable = A.insertCss({
  */
 function drawMessage(attrs: string, text: string, edit?: () => void): void {
 	A(`div ${attrs}`, copyable, () => {
-		A('div', markdown, 'html=', md.parse(text) as string);
+		drawMarkdown(text);
 		A('div.tools', () => {
 			if (edit) S.iconButton({ icon: pencil, tooltip: 'Edit', attrs: '.small fg:$s-muted', click: edit });
 			const $done = A.proxy(false);

@@ -124,12 +124,12 @@ export function projectColor($p: any): string {
 	return PROJECT_COLORS[hash % PROJECT_COLORS.length];
 }
 
-/** A line about something that wants attention, with what to do about it beside it. */
-export function drawStrip(color: string, text: string, action?: () => void): void {
+/** A line about something that wants attention (rich text, or drawn), with what to do about it beside it. */
+export function drawStrip(color: string, text: string | (() => void), action?: () => void): void {
 	A(`div.s-s.${color}.tonal p:$2 r:$s-radius-sm display:flex flex-wrap:wrap align-items:center gap:$2`, () => {
 		// Whatever the server says may hold something unbreakable (an ssh
 		// fingerprint): let it break rather than push what follows off the box.
-		A('span flex:1 min-width:0 overflow-wrap:anywhere rich=', text);
+		A('div flex:1 min-width:0 overflow-wrap:anywhere', typeof text === 'string' ? () => A('rich=', text) : text);
 		action?.();
 	});
 }
