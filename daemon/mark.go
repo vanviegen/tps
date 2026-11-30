@@ -240,6 +240,10 @@ func (t *Task) mark(by, summary string) error {
 		t.noteErr("Committing the work so far failed, so no save point was made", err)
 		return err
 	}
+	summarized := t.summaryTime()
+	t.lock()
+	t.summarized = summarized
+	t.unlock()
 	if !made && (by == "Human" || by == "Rebase") {
 		return nil
 	}

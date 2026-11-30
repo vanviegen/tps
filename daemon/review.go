@@ -9,9 +9,10 @@ import (
 
 // The review phase: work an agent reports ready is read over by a second agent
 // before it is handed on. That agent is given the change as a diff against the
-// commit the task grew from, and everything the user asked for in their own
-// words; it answers with "Accept" or with a list of what must change, and may
-// fix the small and obvious itself as it goes.
+// commit the task grew from, everything the user asked for in their own
+// words, and the agent's account of the work (see summaryFile); it answers
+// with "Accept" or with a list of what must change, and may fix the small and
+// obvious itself as it goes.
 //
 // Three settings say what becomes of finished work, one for each moment where
 // it can go more than one way: when the agent reports it ready (assign it to
@@ -106,7 +107,17 @@ func (t *Task) beginReview() {
 // and then the agent again, the user, or the merge.
 func (t *Task) finishReview(end TurnEnd) {
 	text := strings.TrimSpace(end.Text)
-	if why := reviewMissing(end, text); why != "" {
+	why := reviewMissing(end, text)
+	accepted := why == "" && reviewAccepted(text)
+	t.lock()
+	back := why == "" && !accepted && t.loopBackWantedL()
+	t.unlock()
+	// Work that goes back to the agent keeps its summary for the next review
+	// to read; anywhere else, this is where it reaches the user.
+	if !back {
+		t.deliverSummary()
+	}
+	if why != "" {
 		// Nothing was read over, so nothing is settled. Merging work on the
 		// strength of a review that never ran is the one thing this must not
 		// do: the task goes to the user, who can send it back in, merge it
@@ -118,7 +129,6 @@ func (t *Task) finishReview(end TurnEnd) {
 		t.unlock()
 		return
 	}
-	accepted := reviewAccepted(text)
 	if accepted {
 		t.mark("Review", "accepted the work")
 	} else {
@@ -126,7 +136,7 @@ func (t *Task) finishReview(end TurnEnd) {
 	}
 	t.lock()
 	if !accepted {
-		if t.loopBackWantedL() {
+		if back {
 			t.info.ReviewLoop++
 			loop, loops := t.info.ReviewLoop, reviewLoops(t.info.ReviewLoops)
 			t.setPhaseL(PhaseAgent) // the work is the agent's again, so the kick below sends it in

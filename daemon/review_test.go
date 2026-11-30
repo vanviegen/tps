@@ -3,9 +3,11 @@ package daemon
 import (
 	"encoding/json"
 	"os"
+	"path/filepath"
 	"slices"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The verdict is one word, however the reviewer dressed it up; anything else
@@ -27,7 +29,7 @@ func TestReviewAccepted(t *testing.T) {
 // with the summaries of the agent's turns between them.
 func TestReviewPrompt(t *testing.T) {
 	prompt := reviewPrompt("abc123", []Said{{Text: "make it tidy"}, {Agent: true, Text: "Tidied the parser."}, {Text: "and quick, too"}}, false)
-	for _, want := range []string{"git diff abc123", commitMessageFile, "make it tidy", "and quick, too", "the agent ended a turn: Tidied the parser."} {
+	for _, want := range []string{"git diff abc123", commitMessageFile, summaryFile, "make it tidy", "and quick, too", "the agent ended a turn: Tidied the parser."} {
 		if !strings.Contains(prompt, want) {
 			t.Errorf("the prompt should mention %q:\n%s", want, prompt)
 		}
@@ -174,6 +176,65 @@ func TestFinishReview(t *testing.T) {
 	}
 	if !strings.Contains(task.lastMark(t), "did not run") {
 		t.Errorf("the save point should say the review did not run: %q", task.lastMark(t))
+	}
+}
+
+// The agent's summary is in the task's steps and no work to land, has to be
+// written or touched by a turn that changes the work, and reaches the user
+// when the work does: as a message in the log, the file gone from the save
+// point that turn ends on.
+func TestSummary(t *testing.T) {
+	task, _ := testTask(t)
+	if err := task.ensureWorkspace(); err != nil {
+		t.Fatal(err)
+	}
+	file := filepath.Join(task.repoDir(), summaryFile)
+	writeWork(t, task, summaryFile, "Tidied the parser, **keeping** the old flag.\n")
+	if work, _ := hasWork(task.repoDir()); work {
+		t.Error("a summary alone is no work to land")
+	}
+	writeWork(t, task, "a.txt", "one task\n")
+	task.mark("Agent", "tidied the parser")
+
+	// A review sending the work back leaves it for the next review to read,
+	// and a turn that changes the work without touching it is sent back in.
+	task.info.Phase = PhaseReview
+	task.ending = true // which keeps the agent out, there being none to start here
+	task.finishReview(TurnEnd{Text: "- the naming is off"})
+	if task.info.Phase != PhaseAgent || !exists(file) {
+		t.Fatalf("the summary is the agent's to keep until the work reaches the user: %s", task.info.Phase)
+	}
+	if out := gitRun(t, task.repoDir(), "ls-tree", "--name-only", stepsBranch); !strings.Contains(out, summaryFile) {
+		t.Errorf("a save point on the way should hold the summary: %q", out)
+	}
+	writeWork(t, task, commitMessageFile, "Tidy the parser\n")
+	writeWork(t, task, "a.txt", "one task, as the review wanted it\n")
+	task.onTurnEnd(TurnEnd{Text: "[merge]: Did as the review said."})
+	if task.info.Phase != PhaseAgent || task.statusNudges != 1 {
+		t.Fatalf("work changed under an untouched summary went %s, %d nudges", task.info.Phase, task.statusNudges)
+	}
+	task.ending = false
+	later := time.Now().Add(time.Minute)
+	if err := os.Chtimes(file, later, later); err != nil {
+		t.Fatal(err)
+	}
+	task.info.OnReady = AnswerHuman
+	task.onTurnEnd(TurnEnd{Text: "[merge]: Did as the review said."})
+	if task.info.Phase != PhaseHuman || task.statusNudges != 0 {
+		t.Fatalf("work with its summary touched went %s, %d nudges", task.info.Phase, task.statusNudges)
+	}
+	if out := gitRun(t, task.repoDir(), "ls-tree", "--name-only", stepsBranch); exists(file) || strings.Contains(out, summaryFile) {
+		t.Errorf("a summary the user was shown should be gone, from the save point too: %q", out)
+	}
+	said := ""
+	for _, entry := range task.readChat() {
+		var e ChatEntry
+		if raw, ok := entry.V.(json.RawMessage); ok && json.Unmarshal(raw, &e) == nil && e.K == "text" {
+			said = e.Text
+		}
+	}
+	if said != "Tidied the parser, **keeping** the old flag." {
+		t.Errorf("the user should be shown the summary as the agent's message: %q", said)
 	}
 }
 

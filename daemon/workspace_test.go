@@ -790,6 +790,14 @@ func TestStatusMerges(t *testing.T) {
 	}
 	task.info.Phase = PhaseAgent
 	writeWork(t, task, commitMessageFile, "Say it twice\n")
+	// Work the turn changed and did not write up sends the agent back in.
+	task.ending = true // which keeps the agent out, there being none to start here
+	task.onTurnEnd(TurnEnd{Text: "[merge]: Finished it."})
+	if task.info.Phase != PhaseAgent || task.statusNudges != 1 {
+		t.Fatalf("work without a summary went %s, %d nudges", task.info.Phase, task.statusNudges)
+	}
+	task.ending = false
+	writeWork(t, task, summaryFile, "Said it twice.\n")
 	task.onTurnEnd(TurnEnd{Text: "[merge]: Finished it."})
 	waitLanded(t, task)
 	if task.info.Phase != PhaseMerged {
@@ -927,6 +935,7 @@ func TestMergeAndContinue(t *testing.T) {
 	}
 	writeWork(t, task, "b.txt", "two\n")
 	writeWork(t, task, commitMessageFile, "Add b\n")
+	writeWork(t, task, summaryFile, "Added b.\n")
 	task.onTurnEnd(TurnEnd{Text: "[merge-and-continue]: Added b."})
 	if !task.info.Continue {
 		t.Fatal("merge-and-continue was not kept")
@@ -964,6 +973,7 @@ func TestMergeAndContinue(t *testing.T) {
 	}
 	writeWork(t, task, "c.txt", "three\n")
 	writeWork(t, task, commitMessageFile, "Add c\n")
+	writeWork(t, task, summaryFile, "Added c.\n")
 	task.onTurnEnd(TurnEnd{Text: "[merge]: Added c."})
 	f := p.tasks["2"]
 	if f == nil || f.info.Title != runMark+"Add c" || f.info.Scheduled != "9" || f.info.RunAt != 1 || f.info.Phase != PhaseHuman || task.info.Title != "Add b" {

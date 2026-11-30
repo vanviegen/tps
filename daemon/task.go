@@ -217,6 +217,7 @@ type Task struct {
 	testing      bool     // and runs the project's test
 	testRuns     int      // the times that test failed in this merge
 	held         string   // the commit it is to become, held back by the project checkout's changes
+	summarized   time.Time // the agent's summary as of the last save point (see summaryTime)
 
 	session       *Session
 	sessionFlight *flight[*Session]
@@ -1520,6 +1521,44 @@ func (t *Task) commitMessage() string {
 	return strings.TrimSpace(string(data))
 }
 
+// summaryFile is where the agent keeps its account of the work for the user,
+// rather than saying it in the chat: work it reports ready may go through a
+// review and more turns of its own before the user looks, and what they then
+// read is one account of what came of it all, which the reviewer read too.
+// Like the commit message it is in the task's steps and never lands (see
+// landingTree).
+const summaryFile = ".tps-summary"
+
+// deliverSummary shows the user what the file says, as a message of the
+// agent's, and removes it: one that is there is one the user has not read,
+// which is how the agent knows to keep it up to date. Work reaching the user
+// or the merge at the end of a turn takes it along, ahead of the save point
+// that turn ends on, so that no step holds a summary that was read.
+func (t *Task) deliverSummary() {
+	path := filepath.Join(t.repoDir(), summaryFile)
+	data, err := os.ReadFile(path)
+	if err != nil {
+		return
+	}
+	_ = os.Remove(path)
+	if text := strings.TrimSpace(string(data)); text != "" {
+		e := newEntry("text")
+		e.Text = text
+		t.addEntry(e)
+	}
+}
+
+// summaryTime is when the file was last written or touched, zero where there
+// is none. A save point keeps it (see mark), and a turn that changes the work
+// has to leave another.
+func (t *Task) summaryTime() time.Time {
+	st, err := os.Stat(filepath.Join(t.repoDir(), summaryFile))
+	if err != nil {
+		return time.Time{}
+	}
+	return st.ModTime()
+}
+
 // freshen moves a workspace that holds no work onto the latest default
 // branch, so that a task that waited in Plan starts from the code as it is now
 // rather than as it was when it was first opened. Work is moved by a rebase
@@ -1622,9 +1661,10 @@ func (t *Task) Merge(message string, skipTests bool) error {
 }
 
 // landingTree is the tree of the work as it would be committed: everything in
-// the workspace but the file that speaks to TPS (see commitMessageFile).
+// the workspace but the files that speak to TPS (see commitMessageFile and
+// summaryFile).
 func landingTree(repo string) (string, error) {
-	return stagedGit(repo, []string{"rm", "--cached", "--quiet", "--ignore-unmatch", "--", commitMessageFile}, []string{"write-tree"})
+	return stagedGit(repo, []string{"rm", "--cached", "--quiet", "--ignore-unmatch", "--", commitMessageFile, summaryFile}, []string{"write-tree"})
 }
 
 // hasWork: the workspace holds work to land.
@@ -1698,6 +1738,7 @@ func (t *Task) carryOn(outcome string) {
 // like any task, with the conversation and that work, which takes the status
 // from there; the merged task stays as it was.
 func (t *Task) endAfterMerge(status, summary string, work bool) {
+	t.deliverSummary()
 	t.mark("Agent", summary)
 	if work {
 		f, err := t.continueIn()
@@ -3114,6 +3155,11 @@ const loginNote = noLogin + ", so this turn did not run and nothing about it is 
 // is handed to the human anyway.
 const maxStatusNudges = 2
 
+// staleSummary is what is wrong with a turn that changed the work and ended on
+// a merge without having written it up (see summaryFile).
+const staleSummary = "Your turn changed the work and ended on a merge, but " + summaryFile + " is missing or was left as it was. " +
+	"Write it, or bring it up to date with the work as it now stands (touch it where it still says it all)."
+
 // statusMismatch says what is wrong with the status a turn ended on, given
 // whether the workspace holds work to land and a commit message: "" for nothing.
 // In a scratch task nothing lands, and any status but a merge goes.
@@ -3221,7 +3267,9 @@ func (t *Task) onTurnEnd(end TurnEnd) {
 		message = t.commitMessage()
 		cf = t.containerfile()
 	}
+	summarized := t.summaryTime()
 	t.lock()
+	stale := dirty && (summarized.IsZero() || summarized.Equal(t.summarized))
 	if !t.agentPhaseL() { // stopped or dragged elsewhere meanwhile
 		t.unlock()
 		return
@@ -3257,15 +3305,22 @@ func (t *Task) onTurnEnd(end TurnEnd) {
 	// No status line, or one the work says otherwise to: send the agent back
 	// in to set it right, unless the turn failed on its own (asking again
 	// would only fail again) or it keeps getting it wrong. What is left of a
-	// status then is the user's to sort out.
-	if why := statusMismatch(status, work, message != "", t.p.info.Scratch); why != "" {
-		if !end.Failed && !t.overBudgetL() && t.statusNudges < maxStatusNudges {
-			t.statusNudges++
-			t.unlock()
-			t.note("The agent's turn ended on no status line, or a wrong one; sending it back in")
-			t.kick(statusPrompt(why))
-			return
-		}
+	// status then is the user's to sort out. Ready work the turn changed
+	// without writing it up (see summaryFile) sends it back in the same way,
+	// but goes where it was going once asking has not helped.
+	why := statusMismatch(status, work, message != "", t.p.info.Scratch)
+	mismatch := why != ""
+	if !mismatch && stale && (status == turnMerge || status == turnMergeAndContinue) {
+		why = staleSummary
+	}
+	if why != "" && !end.Failed && !t.overBudgetL() && t.statusNudges < maxStatusNudges {
+		t.statusNudges++
+		t.unlock()
+		t.note("The agent's turn did not end as it should; sending it back in", why)
+		t.kick(statusPrompt(why))
+		return
+	}
+	if mismatch {
 		status = turnBlocked
 	}
 	t.statusNudges = 0
@@ -3291,6 +3346,7 @@ func (t *Task) onTurnEnd(end TurnEnd) {
 			return
 		}
 		t.unlock()
+		t.deliverSummary()
 		t.mark("Agent", summary) // the resolution is its step, not the user's (see replant)
 		t.note("The agent is done; the merge goes on")
 		t.lock()
@@ -3318,6 +3374,9 @@ func (t *Task) onTurnEnd(end TurnEnd) {
 	if ready && (dirty || t.info.Scheduled != "") {
 		if to := t.handsOnL(); to != AnswerHuman {
 			t.unlock()
+			if to == AnswerMerge {
+				t.deliverSummary()
+			}
 			t.mark("Agent", summary)
 			t.handOn(to)
 			return
@@ -3340,6 +3399,7 @@ func (t *Task) onTurnEnd(end TurnEnd) {
 // lock, and returns without it.
 func (t *Task) endRunL(changes string) {
 	t.unlock()
+	t.deliverSummary()
 	t.mark("Agent", changes)
 	t.lock()
 	t.setPhaseL(PhaseHuman)

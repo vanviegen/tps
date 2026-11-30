@@ -17,6 +17,11 @@
 - Paths a project's `.gitattributes` marks `merge=main` or `merge=task` take
   that side's version when merging, rather than conflicting and sending the
   agent in.
+- An agent writes what it has to tell you about finished work in
+  `.tps-summary` rather than in the chat, and keeps it up to date through the
+  review rounds: you are shown it once, when the work reaches you, as one
+  account of what came of it all. The reviewer reads it too, so it knows the
+  agent's reasons before asking for something else.
 - The automated review runs no tests of its own: it reads the output of those
   the agent ran as services, and asks for more where they fall short.
 - The daemon starts as fast with hundreds of finished tasks as with none: a
