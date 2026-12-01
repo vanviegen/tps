@@ -1,10 +1,13 @@
 package daemon
 
 import (
+	"bytes"
 	"encoding/json"
+	"io"
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -492,3 +495,41 @@ func TestStopDropsNextTurn(t *testing.T) {
 		t.Errorf("what the session took in: %q", said)
 	}
 }
+
+// A message of the user's sent mid-turn waits for claude to take it in, which
+// claude says by echoing it; until then, it can be sent in at once.
+func TestSteering(t *testing.T) {
+	var queued []string
+	var sent bytes.Buffer
+	s := &Session{stdin: nopCloser{&sent}, pending: map[string]*ChatEntry{}, opts: SessionOpts{
+		OnQueued: func(ids []string) { queued = ids },
+	}}
+	s.Send("start", "a")
+	if len(queued) != 0 || s.SendNow() {
+		t.Fatalf("the message starting a turn is not queued: %v", queued)
+	}
+	s.Send("steer", "b")
+	if !slices.Equal(queued, []string{"b"}) || !strings.Contains(sent.String(), `"uuid":"b"`) {
+		t.Fatalf("steering: %v, %s", queued, sent.String())
+	}
+	if !s.SendNow() || !strings.Contains(sent.String(), `"interrupt"`) {
+		t.Error("send now did not interrupt")
+	}
+	var ev event
+	_ = json.Unmarshal([]byte(`{"type":"user","uuid":"b","message":{"content":[{"type":"text","text":"steer"}]}}`), &ev)
+	s.onEvent(&ev)
+	if len(queued) != 0 || s.SendNow() {
+		t.Errorf("taken in, still queued: %v", queued)
+	}
+
+	s.turnActive.Store(false)
+	s.Send("/compact", "")
+	s.Send("steer", "c")
+	if s.SendNow() {
+		t.Error("send now cut a /compact short")
+	}
+}
+
+type nopCloser struct{ io.Writer }
+
+func (nopCloser) Close() error { return nil }

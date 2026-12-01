@@ -1,6 +1,7 @@
 package daemon
 
 import (
+	"crypto/rand"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -8,6 +9,7 @@ import (
 	"path/filepath"
 	"regexp"
 	"runtime"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -43,7 +45,7 @@ mkdir -p "$CLAUDE_CONFIG_DIR"
 export PATH=/tps/bin:$PATH
 echo $$ >/tmp/tps-agent.pid
 exec /tps/bin/claude -p --input-format stream-json --output-format stream-json --verbose \
-	--dangerously-skip-permissions ${TPS_MODEL:+--model "$TPS_MODEL"} ${TPS_EFFORT:+--effort "$TPS_EFFORT"} --append-system-prompt "$TPS_SYSTEM" \
+	--replay-user-messages --dangerously-skip-permissions ${TPS_MODEL:+--model "$TPS_MODEL"} ${TPS_EFFORT:+--effort "$TPS_EFFORT"} --append-system-prompt "$TPS_SYSTEM" \
 	--disallowed-tools "Monitor CronCreate CronDelete CronList ScheduleWakeup Workflow" \
 	${TPS_BUDGET:+--max-budget-usd "$TPS_BUDGET"} $TPS_EXTRA
 `
@@ -141,12 +143,53 @@ func startClaude(opts SessionOpts) (*Session, error) {
 }
 
 // Send puts a message to claude: a turn of its own, or steering for the turn
-// under way.
-func (s *Session) Send(text string) {
-	s.turnActive.Store(true)
+// under way. A message with an id (a uuid, which claude keeps) is the user's,
+// whose chat entry has that id: steering, it is queued until claude echoes it
+// back, which it does on taking it in — after the tool call it is in, say.
+func (s *Session) Send(text, id string) {
+	if !s.turnActive.Swap(true) {
+		s.compact.Store(isCompact(text))
+	} else if id != "" {
+		s.queueMu.Lock()
+		s.queued = append(s.queued, id)
+		s.queueMu.Unlock()
+		s.opts.OnQueued(s.Queued())
+	}
 	s.lastText = ""
 	s.limited, s.limitAt, s.noLogin = false, time.Time{}, false
-	s.write(map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": []map[string]any{{"type": "text", "text": text}}}})
+	msg := map[string]any{"type": "user", "message": map[string]any{"role": "user", "content": []map[string]any{{"type": "text", "text": text}}}}
+	if id != "" {
+		msg["uuid"] = id
+	}
+	s.write(msg)
+}
+
+// Queued is the ids of the user's messages claude has not taken in yet.
+func (s *Session) Queued() []string {
+	s.queueMu.Lock()
+	defer s.queueMu.Unlock()
+	return slices.Clone(s.queued)
+}
+
+// SendNow interrupts what the agent is doing, so that the messages queued for
+// it go in at once: claude cuts the tool call under way short, and carries on
+// with them in the same turn. A /compact is left to finish, an interrupted
+// one losing the conversation's summary.
+func (s *Session) SendNow() bool {
+	if s.compact.Load() || len(s.Queued()) == 0 {
+		return false
+	}
+	s.write(map[string]any{"type": "control_request", "request_id": "send-now", "request": map[string]any{"subtype": "interrupt"}})
+	return true
+}
+
+// newUUID is a random (version 4) uuid.
+func newUUID() string {
+	b := make([]byte, 16)
+	_, _ = rand.Read(b)
+	b[6] = b[6]&0x0f | 0x40
+	b[8] = b[8]&0x3f | 0x80
+	return fmt.Sprintf("%x-%x-%x-%x-%x", b[0:4], b[4:6], b[6:8], b[8:10], b[10:])
 }
 
 // Stop interrupts the current turn, then makes sure the process is gone.
@@ -173,6 +216,7 @@ type event struct {
 		Content []block `json:"content"`
 		Usage   *usage  `json:"usage"`
 	} `json:"message"`
+	UUID         string   `json:"uuid"`   // user: the message claude took in, echoed (see Send)
 	Result       string   `json:"result"` // why a failed turn failed, where claude says it here rather than in a message
 	TotalCostUSD *float64 `json:"total_cost_usd"`
 	DurationMS   float64  `json:"duration_ms"`
@@ -271,6 +315,14 @@ func (s *Session) onEvent(ev *event) {
 	case "user":
 		if ev.Message == nil {
 			return
+		}
+		s.queueMu.Lock()
+		n := len(s.queued)
+		s.queued = slices.DeleteFunc(s.queued, func(id string) bool { return id == ev.UUID })
+		taken := len(s.queued) < n
+		s.queueMu.Unlock()
+		if taken {
+			s.opts.OnQueued(s.Queued())
 		}
 		for _, b := range ev.Message.Content {
 			if b.Type != "tool_result" {

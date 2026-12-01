@@ -54,6 +54,20 @@ func TestAskHuman(t *testing.T) {
 		t.Error("the ask was left behind")
 	}
 
+	// A word from the user in the chat dismisses the ask.
+	go func() { done <- st.askHuman([]string{"Review again", "--button", "Fine"}) }()
+	for deadline := time.Now().Add(5 * time.Second); shown().ID == "" && time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+	}
+	task.lock()
+	task.dismissAskL()
+	task.unlock()
+	if shown().ID != "" {
+		t.Error("a dismissed ask is still shown")
+	}
+	if code := <-done; code != 1 {
+		t.Errorf("dismissed: %d", code)
+	}
+
 	st.askHuman([]string{"Gone soon"})
 	resetServices(task.servicesDir())
 	if shown().ID != "" {

@@ -46,10 +46,11 @@ type ChatEntry struct {
 	Run       int64      `json:"run,omitempty"`       // note: when that run started, which tells it from later ones
 	ResDetail string     `json:"resDetail,omitempty"` // full result text
 	Error     bool       `json:"error,omitempty"`
-	Rev       bool       `json:"rev,omitempty"`  // said by the reviewer rather than by the task's own agent (see review.go)
-	Mark      *Mark      `json:"mark,omitempty"` // mark: the save point this entry is (see mark.go)
-	Task      *TaskLink  `json:"task,omitempty"` // task: one made on the task's behalf (see board.go)
-	T         int64      `json:"t"`              // ms epoch it was said, or for a tool, its result came in
+	Rev       bool       `json:"rev,omitempty"`   // said by the reviewer rather than by the task's own agent (see review.go)
+	Steer     bool       `json:"steer,omitempty"` // user: sent while the agent's turn was under way, steering it
+	Mark      *Mark      `json:"mark,omitempty"`  // mark: the save point this entry is (see mark.go)
+	Task      *TaskLink  `json:"task,omitempty"`  // task: one made on the task's behalf (see board.go)
+	T         int64      `json:"t"`               // ms epoch it was said, or for a tool, its result came in
 }
 
 // ReqField is one key/value of a tool call's input, as the detail dialog rows it.
@@ -89,7 +90,8 @@ type SessionOpts struct {
 	// starts as a turn of its own the moment the compaction ends — which is
 	// what this hears of, the send having been long ago.
 	OnTurnStart func()
-	OnTurnEnd   func(end TurnEnd) // a turn ended: cost, and the message the agent ended on
+	OnTurnEnd   func(end TurnEnd)  // a turn ended: cost, and the message the agent ended on
+	OnQueued    func(ids []string) // the user's messages waiting for the agent to take them in changed (see Send)
 	OnExit      func(code int, errTail string)
 }
 
@@ -115,6 +117,10 @@ type Session struct {
 	limited      bool                  // that message was claude reporting a usage limit
 	limitAt      time.Time             // and when it says that limit resets
 	noLogin      bool                  // the turn ran into claude being unable to authenticate at all
+
+	queueMu sync.Mutex
+	queued  []string    // the user's messages sent mid-turn and not taken in yet, by id
+	compact atomic.Bool // the turn under way is a /compact (see SendNow)
 }
 
 // newSession starts claude in the task's container, with the environment its

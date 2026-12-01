@@ -123,8 +123,11 @@ Other commands:
                            service to end, printing its output and exiting
                            with its code as start does; and takes the ask
                            away then. With neither, it leaves the ask standing
-                           and returns. A new ask replaces the last; it goes
-                           with the container. Without arguments, removes it.
+                           and returns. A message from the user in the chat
+                           dismisses the ask, stopping the service: the tool
+                           exits 1, and the message comes after. A new ask
+                           replaces the last; it goes with the container.
+                           Without arguments, removes it.
 
   projects                 The projects on this host, each by the name the
                            commands below take.

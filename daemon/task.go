@@ -210,13 +210,13 @@ type Task struct {
 	codeError    string
 	live         map[int]portProbe // by container port: what answers there (see checkLive)
 	checkingLive bool
-	refreshing   bool     // a changes overview is being computed
-	ending       bool     // its wait is being ended (see endWait), so it isn't ended twice
-	behind       int      // commits on the default branch the workspace doesn't have yet (see refreshBehind)
-	merging      bool     // its merge is under way: TPS at it, or the agent it sent in (see queue.go)
-	testing      bool     // and runs the project's test
-	testRuns     int      // the times that test failed in this merge
-	held         string   // the commit it is to become, held back by the project checkout's changes
+	refreshing   bool      // a changes overview is being computed
+	ending       bool      // its wait is being ended (see endWait), so it isn't ended twice
+	behind       int       // commits on the default branch the workspace doesn't have yet (see refreshBehind)
+	merging      bool      // its merge is under way: TPS at it, or the agent it sent in (see queue.go)
+	testing      bool      // and runs the project's test
+	testRuns     int       // the times that test failed in this merge
+	held         string    // the commit it is to become, held back by the project checkout's changes
 	summarized   time.Time // the agent's summary as of the last save point (see summaryTime)
 
 	session       *Session
@@ -1181,8 +1181,10 @@ func (t *Task) SendChat(text string) error {
 	// A word from the user is a fresh start for the automatic review: its
 	// rounds are counted per thing asked for, and the feedback that was waiting
 	// here has been answered, ignored, or sent back in — either way it is said.
-	// A /compact says nothing to anyone, and leaves it all standing.
+	// It answers the ask shown, too. A /compact says nothing to anyone, and
+	// leaves it all standing.
 	if !compact {
+		t.dismissAskL()
 		t.statusNudges = 0
 		t.info.ReviewLoop = 0
 		t.setReviewL("")
@@ -1199,12 +1201,28 @@ func (t *Task) SendChat(text string) error {
 	return nil
 }
 
-// say puts a message of the user's into the log, and gives it to the agent.
+// say puts a message of the user's into the log, and gives it to the agent:
+// steering, where its turn is under way (see Session.Send).
 func (t *Task) say(text string) {
 	e := newEntry("user")
-	e.Text = text
+	e.ID, e.Text = newUUID(), text
+	t.lock()
+	e.Steer = t.workingL() && !t.sessionReview
+	t.unlock()
 	t.addEntry(e)
-	t.kick(text)
+	t.send(text, e.ID)
+}
+
+// SendNow is the user having the agent take in the messages queued for it
+// now, rather than once the tool call it is in is done.
+func (t *Task) SendNow() error {
+	t.lock()
+	s := t.session
+	t.unlock()
+	if s == nil || !s.SendNow() {
+		return errors.New("Nothing is waiting for the agent")
+	}
+	return nil
 }
 
 // mindL is the model and effort the task's agent runs on, or its reviewer,
@@ -1231,7 +1249,10 @@ func sameBudget(a, b *float64) bool {
 // on the merge. A finished task picks the conversation up where it ended, in a
 // workspace freshly made from the branch (see ensureWorkspace); the notes
 // waiting for the agent tell it what happened meanwhile.
-func (t *Task) kick(text string) {
+func (t *Task) kick(text string) { t.send(text, "") }
+
+// send is kick for a message of the user's, the chat entry id given.
+func (t *Task) send(text, id string) {
 	if t.job() {
 		return // no agent works in a job, the deploy's credentials least of all (see jobs.go)
 	}
@@ -1306,7 +1327,7 @@ func (t *Task) kick(text string) {
 			text = t.takePendingL(text)
 		}
 		t.unlock()
-		s.Send(text)
+		s.Send(text, id)
 		t.lock()
 		t.publishL()
 		t.unlock()
@@ -1752,7 +1773,7 @@ func (t *Task) endAfterMerge(status, summary string, work bool) {
 		message := f.commitMessage()
 		f.lock()
 		f.info.Scheduled, f.info.RunAt = t.info.Scheduled, t.info.RunAt // a run's work goes on unwatched
-		f.info.CommitMessage = "" // which the fork took as is: this names it
+		f.info.CommitMessage = ""                                       // which the fork took as is: this names it
 		f.setCommitMessageL(message)
 		f.publishL()
 		f.info.Continue = status == turnMergeAndContinue
@@ -3030,6 +3051,11 @@ func (t *Task) startSession() (*Session, error) {
 			t.unlock()
 		},
 		OnTurnEnd: func(end TurnEnd) { go t.onTurnEnd(end) },
+		OnQueued: func(ids []string) {
+			t.lock()
+			t.pubL("steering", ids)
+			t.unlock()
+		},
 	}
 	// The reviewer is the same machinery with another mind in it: its own
 	// system prompt and model, and a session that is nobody's (see review.go).
@@ -3411,6 +3437,7 @@ func (t *Task) onSessionExit(s *Session, code int, errTail string) {
 	defer t.unlock()
 	if t.session == s {
 		t.session = nil
+		t.pubL("steering", nil)
 	}
 	t.publishL()
 	if t.info.LimitUntil > 0 {

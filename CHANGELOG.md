@@ -10,7 +10,11 @@
   with buttons to answer (exiting with 101 for the first) and a service to
   run meanwhile. Its text is markdown, its links opening in a new tab (those
   to localhost leading to the forwarded ports), and the
-  task lights up in the sidebar for as long as the ask is open.
+  task lights up in the sidebar for as long as the ask is open. Writing in
+  the chat instead dismisses it, and the agent gets the message.
+- A message sent while the agent works is marked as steering, and waits
+  until the agent is done with the tool call it is in; "Send now" cuts that
+  call short so the agent reads it at once.
 - A merged task forks from any of its save points: the conversation alone,
   onto a fresh clone of the default branch, its work being in already. The
   fork dialog asks for the new task's title, prefilled with the usual one.

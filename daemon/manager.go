@@ -1094,6 +1094,7 @@ func (m *Manager) Cmds() map[string]hub.CmdHandler {
 		"attach":     withTask(func(t *Task, r ref, partial map[string]any) (any, error) { return t.Attach(r.Files) }),
 		"preview":    withAnyTask(func(t *Task, r ref, partial map[string]any) (any, error) { return t.Preview(r.Name), nil }),
 		"chatTurn":   withAnyTask(func(t *Task, r ref, partial map[string]any) (any, error) { return t.ChatTurn(r.Turn), nil }),
+		"sendNow":    withTask(func(t *Task, r ref, partial map[string]any) (any, error) { return nil, t.SendNow() }),
 		"stopAgent":  withTask(func(t *Task, r ref, partial map[string]any) (any, error) { return nil, t.StopAgent() }),
 		"mergeTask":  withTask(func(t *Task, r ref, partial map[string]any) (any, error) { return nil, t.Merge(r.Message, r.SkipTests) }),
 		"rebaseTask": withTask(func(t *Task, r ref, partial map[string]any) (any, error) { return nil, t.Rebase() }),

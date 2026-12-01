@@ -25,7 +25,9 @@ import (
 // askButtonCode), or for the service it started to end, and then takes the
 // ask away. Without buttons or a service it leaves the ask standing, until
 // it is replaced or withdrawn by running the tool without arguments. It lasts
-// as long as the container does (see resetServices).
+// as long as the container does (see resetServices). A chat message from the
+// user dismisses it (see dismissAskL): the tool then exits 1, saying so, and
+// the agent, whose shell the wait held, has the message right after.
 
 const askFile = ".ask-human"
 
@@ -136,6 +138,10 @@ func (st *guestTool) askHuman(args []string) int {
 			if service != "" && serviceAlive(dir) {
 				stopService(dir)
 			}
+			if answer.Button == "" {
+				fmt.Fprintln(os.Stderr, "Dismissed: the user wrote in the chat instead, and their message follows.")
+				return 1
+			}
 			fmt.Println(answer.Button)
 			return askButtonCode + slices.Index(ask.Buttons, answer.Button)
 		case service != "" && (!serviceAlive(dir) || !time.Now().Before(deadline)):
@@ -167,6 +173,19 @@ func (t *Task) syncAskL() {
 		t.pubL("ask", nil)
 	} else {
 		t.pubL("ask", ask)
+	}
+}
+
+// dismissAskL answers the ask shown, if any, with no button: the user wrote
+// in the chat instead, which is the answer.
+func (t *Task) dismissAskL() {
+	ask, answer := readAsk(t.servicesDir())
+	if ask.ID == "" || answer.ID == ask.ID {
+		return
+	}
+	data, _ := json.Marshal(askAnswer{ID: ask.ID})
+	if writeAtomic(filepath.Join(t.servicesDir(), askFile+".answer"), data, 0o644) == nil {
+		t.syncAskL()
 	}
 }
 

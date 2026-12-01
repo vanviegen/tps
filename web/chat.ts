@@ -211,6 +211,14 @@ function drawEntry($e: any, pid: string, tid: string, $t: any, turn?: number): v
 				const point = chatLog(pid, tid).slice(0, turn).flat().findLast(e => e.k === 'mark');
 				if (point) pointDialog(pid, tid, $t, point, true);
 			} : undefined));
+			// Sent while the agent worked, a message steers its turn: the agent
+			// takes it in once the tool call it is in is done, or at once when
+			// sent now, which cuts that call short.
+			if ($e.steer) A('small fg:$s-muted justify-self:start display:flex align-items:center gap:$2', () => {
+				const waiting = ($t.steering ?? []).includes($e.id);
+				A('text=', waiting ? 'Steering · waiting for the agent to take it in' : 'Steering');
+				if (waiting) S.button({ content: 'Send now', attrs: '.small', tooltip: 'Interrupt what the agent is doing, so that it reads this now', click: () => void cmd('sendNow', { pid, tid }) });
+			});
 			break;
 		case 'text':
 			// The reviewer's messages stand among the agent's own, so they are
