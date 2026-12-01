@@ -54,14 +54,13 @@ var routes = []route{
 
 	{"GET", "/images/json", passThrough},
 	{"GET", "/images/search", passThrough},
-	{"GET", "/images/get", streamThrough},
-	{"POST", "/images/create", streamThrough},
-	{"POST", "/images/load", streamThrough},
+	{"GET", "/images/get", imagesGetRoute},
+	{"POST", "/images/create", imageCreateRoute},
 	{"POST", "/build", buildRoute},
-	{"GET", "/images/{name...}/json", passThrough},
-	{"GET", "/images/{name...}/history", passThrough},
-	{"GET", "/images/{name...}/get", streamThrough},
-	{"POST", "/images/{name...}/tag", passThrough},
+	{"GET", "/images/{name...}/json", imageRoute(false)},
+	{"GET", "/images/{name...}/history", imageRoute(false)},
+	{"GET", "/images/{name...}/get", imageRoute(true)},
+	{"POST", "/images/{name...}/tag", imageTagRoute},
 	{"GET", "/distribution/{name...}/json", passThrough},
 	{"POST", "/commit", commitRoute},
 
@@ -241,6 +240,12 @@ func buildRoute(c *call) error {
 			return denied("build parameter %q is not allowed through this socket", key)
 		}
 	}
+	for i, t := range c.query["t"] {
+		c.query["t"][i] = c.p.imageNS() + t
+	}
+	if c.query.Get("remote") == "" {
+		c.buildContext()
+	}
 	c.stream = true
 	return c.pass()
 }
@@ -252,6 +257,9 @@ func commitRoute(c *call) error {
 		return err
 	}
 	c.query.Set("container", insp.ID)
+	if repo := c.query.Get("repo"); repo != "" {
+		c.query.Set("repo", c.p.imageNS()+repo)
+	}
 	return c.pass()
 }
 

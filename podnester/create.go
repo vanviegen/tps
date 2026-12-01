@@ -167,9 +167,15 @@ func (cc *createCtx) container(body map[string]json.RawMessage) (map[string]json
 	for key, v := range body {
 		switch key {
 		case "Hostname", "Domainname", "User", "AttachStdin", "AttachStdout", "AttachStderr", "ExposedPorts",
-			"Tty", "OpenStdin", "StdinOnce", "Env", "Cmd", "Healthcheck", "ArgsEscaped", "Image", "Volumes",
+			"Tty", "OpenStdin", "StdinOnce", "Env", "Cmd", "Healthcheck", "ArgsEscaped", "Volumes",
 			"WorkingDir", "Entrypoint", "NetworkDisabled", "MacAddress", "OnBuild", "StopSignal", "StopTimeout", "Shell":
 			out[key] = v
+		case "Image":
+			var image string
+			if err := unmarshalNonNull(v, &image); err != nil {
+				return nil, badRequest("Image: %v", err)
+			}
+			out[key] = marshal(cc.c.image(image))
 		case "Labels":
 			if err := unmarshalNonNull(v, &labels); err != nil {
 				return nil, badRequest("Labels: %v", err)

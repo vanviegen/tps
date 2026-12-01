@@ -41,12 +41,19 @@ only after holding it to what that container may have:
 - Everything that would reach past the container is refused: privileges,
   capabilities, devices, sysctls other than the namespaced ones (`net.*`
   and the IPC ones, docker's rule), the host's namespaces, registry logins,
-  image removal (images are the host's, shared by all), host paths in volume
+  image removal and `docker load` (images are the host's, shared by all; an
+  archive names its own), host paths in volume
   and log drivers, mount propagation into the host, and every endpoint and
   every field of a container spec the proxy does not know. Podman's own
   (libpod) API is not served: the docker CLI is the client. A `podman` that
   is a symlink to it works for the usual commands, as the CLIs mirror each
   other; a real podman with `CONTAINER_HOST` set gets a clear pointer to docker.
+- Image names the container gives (`build -t`, `tag`, `commit`, `import`)
+  are its own: `app:1` is `localhost/<container>/app:1` on the host, shown
+  without that namespace. A name it uses (`run`, `inspect`, a Dockerfile's
+  `FROM` and `COPY --from`) is its own if it has one, else the host's, so
+  pulled images are shared, layers are stored once, and no container can
+  change what another's names mean. Purging takes its names off again.
 - Sub-containers are removed when the top-level container stops, like the
   processes in it, and so are the networks made for them: a container coming
   back is on none of them, and has them made again, and joins them, when
@@ -106,9 +113,10 @@ container.
   host path. The host is the same user's, so what is at stake is that user's
   files. A mount source must exist in the container (readlink -f resolves
   what is there), and the container needs `readlink` (coreutils or busybox).
-- Images are shared by every container on the host, and pulling or building
-  one is visible to all: an image name is not prefixed. Registry logins are
-  refused for that reason (they would go into the host's auth file).
+- Pulled images are shared by every container on the host, and pulling one
+  is visible to all. Registry logins are refused for that reason (they would
+  go into the host's auth file). Build output names images with their
+  namespace.
 - Only TCP ports are published. Port ranges are not.
 - Anonymous volumes (a `VOLUME` in an image, or `-v /data`) are podman's own
   and go with their container; named ones are the owner's and persist.

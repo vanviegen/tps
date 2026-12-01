@@ -62,8 +62,8 @@ func usage() {
   podnester serve NAME [--security-opt OPT]...
       Serve the socket for a container run some other way (see the README).
   podnester purge [--volumes] NAME
-      Remove what a container made: its sub-containers and networks, and
-      with --volumes its volumes.
+      Remove what a container made: its sub-containers, networks and image
+      names, and with --volumes its volumes.
   podnester COMMAND...
       Anything else is podman's.
 

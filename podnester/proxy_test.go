@@ -1,6 +1,8 @@
 package podnester
 
 import (
+	"archive/tar"
+	"bytes"
 	"context"
 	"encoding/json"
 	"io"
@@ -23,6 +25,7 @@ type fakePodman struct {
 	work     string
 	requests []*http.Request
 	bodies   []map[string]any
+	raw      []byte        // the last request body as it came
 	readlink string        // what the last readlink in the owner answers
 	userns   string        // the owner's UsernsMode as inspected; "private" if empty
 	release  chan struct{} // a wait answers its headers at once and its body when this closes
@@ -31,6 +34,7 @@ type fakePodman struct {
 func (f *fakePodman) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	data, _ := io.ReadAll(r.Body)
 	f.requests = append(f.requests, r)
+	f.raw = data
 	var body map[string]any
 	_ = json.Unmarshal(data, &body)
 	f.bodies = append(f.bodies, body)
@@ -41,6 +45,8 @@ func (f *fakePodman) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 	switch {
 	case p == "/_ping" || p == "/libpod/_ping":
 		w.Write([]byte("OK"))
+	case p == "/images/localhost/top/base/json":
+		reply(map[string]any{"Id": "4444444444444444", "RepoTags": []any{"localhost/top/base:latest"}})
 	case p == "/networks/create":
 		w.WriteHeader(201)
 		reply(map[string]any{"Id": "n3", "Warning": ""})
@@ -365,7 +371,7 @@ func TestBuildQuery(t *testing.T) {
 	if rec := do(p, "POST", "/v1.41/build?t=x&cgroupparent=&memory=0&networkmode=default", nil); rec.Code == 403 {
 		t.Errorf("the docker CLI's own build query was refused: %s", rec.Body)
 	}
-	if q := f.requests[len(f.requests)-1].URL.Query(); q.Has("cgroupparent") || q.Get("t") != "x" {
+	if q := f.requests[len(f.requests)-1].URL.Query(); q.Has("cgroupparent") || q.Get("t") != "localhost/top/x" {
 		t.Errorf("sent on with %v", q)
 	}
 	if rec := do(p, "POST", "/build?t=x&cgroupparent=/elsewhere", nil); rec.Code != 403 {
@@ -459,5 +465,67 @@ func TestRemoveContainersRetries(t *testing.T) {
 	h, _ = removable(true)
 	if err := proxyOn(t, h).removeContainers(context.Background()); err == nil {
 		t.Error("a removal that gets nowhere is reported as done")
+	}
+}
+
+func TestImageNamespace(t *testing.T) {
+	p, f := newTestProxy(t)
+	sent := func() *http.Request { return f.requests[len(f.requests)-1] }
+
+	rec := do(p, "GET", "/v1.41/images/base/json", nil)
+	if sent().URL.Path != "/v1.41/images/localhost/top/base/json" || !strings.Contains(rec.Body.String(), `"RepoTags":["base:latest"]`) {
+		t.Errorf("inspect of an own image: sent %s, answered %s", sent().URL.Path, rec.Body)
+	}
+	do(p, "GET", "/images/postgres:16/json", nil)
+	if sent().URL.Path != "/images/postgres:16/json" {
+		t.Errorf("an image of the host's was looked up as %s", sent().URL.Path)
+	}
+	do(p, "POST", "/images/base/tag?repo=app&tag=1", nil)
+	if q := sent().URL.Query(); sent().URL.Path != "/images/localhost/top/base/tag" || q.Get("repo") != "localhost/top/app" {
+		t.Errorf("tag sent as %s %v", sent().URL.Path, q)
+	}
+	do(p, "POST", "/images/create?fromImage=postgres&tag=16", nil)
+	if q := sent().URL.Query(); q.Get("fromImage") != "postgres" {
+		t.Errorf("pull sent with %v", q)
+	}
+	do(p, "POST", "/images/create?fromSrc=-&repo=imported", nil)
+	if q := sent().URL.Query(); q.Get("repo") != "localhost/top/imported" {
+		t.Errorf("import sent with %v", q)
+	}
+	do(p, "POST", "/containers/create", map[string]any{"Image": "base"})
+	if f.bodies[len(f.bodies)-1]["Image"] != "localhost/top/base" {
+		t.Errorf("create sent with image %v", f.bodies[len(f.bodies)-1]["Image"])
+	}
+	if rec := do(p, "POST", "/images/load", nil); rec.Code != 404 {
+		t.Errorf("load got through: %d", rec.Code)
+	}
+
+	// A build: its tags namespaced, its Dockerfile pointed at own images.
+	dockerfile := "FROM --platform=linux/amd64 base AS b\nFROM postgres:16\nCOPY --from=b /x /x\nCOPY --from=base  /y /y\nRUN echo FROM base\n"
+	var ctx bytes.Buffer
+	tw := tar.NewWriter(&ctx)
+	for name, data := range map[string]string{"./sub/Dockerfile": dockerfile, "app.go": "package main"} {
+		tw.WriteHeader(&tar.Header{Name: name, Mode: 0o644, Size: int64(len(data))})
+		tw.Write([]byte(data))
+	}
+	tw.Close()
+	req := httptest.NewRequest("POST", "/build?t=app:1&dockerfile=sub/Dockerfile", &ctx)
+	p.ServeHTTP(httptest.NewRecorder(), req)
+	if q := sent().URL.Query(); q.Get("t") != "localhost/top/app:1" {
+		t.Errorf("build sent with %v", q)
+	}
+	got := map[string]string{}
+	tr := tar.NewReader(bytes.NewReader(f.raw))
+	for {
+		hdr, err := tr.Next()
+		if err != nil {
+			break
+		}
+		data, _ := io.ReadAll(tr)
+		got[hdr.Name] = string(data)
+	}
+	want := "FROM --platform=linux/amd64 localhost/top/base AS b\nFROM postgres:16\nCOPY --from=b /x /x\nCOPY --from=localhost/top/base /y /y\nRUN echo FROM base\n"
+	if got["./sub/Dockerfile"] != want || got["app.go"] != "package main" {
+		t.Errorf("build context sent as %q", got)
 	}
 }

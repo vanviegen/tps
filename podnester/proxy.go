@@ -296,10 +296,10 @@ func (p *Proxy) removeContainers(ctx context.Context) error {
 	}
 }
 
-// Purge removes everything of the owner's: containers, networks and (when
-// asked) volumes. For when the owner is gone for good.
+// Purge removes everything of the owner's: containers, networks, image names
+// and (when asked) volumes. For when the owner is gone for good.
 func (p *Proxy) Purge(ctx context.Context, volumes bool) error {
-	errs := []error{p.removeContainers(ctx), p.removeNetworks(ctx, "")}
+	errs := []error{p.removeContainers(ctx), p.removeNetworks(ctx, ""), p.removeImages(ctx)}
 	if volumes {
 		var vols struct{ Volumes []volumeInspect }
 		if err := p.up.call(ctx, "GET", "/volumes", url.Values{"filters": {labelFilter(p.ownerLabel())}}, nil, &vols); err != nil {
@@ -414,7 +414,7 @@ func (p *Proxy) modifyResponse(resp *http.Response) error {
 	}
 	var v any
 	if json.Unmarshal(data, &v) == nil {
-		v = stripPrefix(v, p.cfg.Prefix)
+		v = stripPrefix(v, p.cfg.Prefix, p.imageNS())
 		if c.mutate != nil && resp.StatusCode/100 == 2 {
 			v = c.mutate(v)
 		}

@@ -6,37 +6,40 @@ import (
 	"strings"
 )
 
-// Names of containers, volumes and networks carry the prefix on the host and
-// lose it again in every answer, so clients see the names they gave. The
-// prefix is stripped wherever a string in a JSON answer starts with it (keys
-// too: NetworkSettings.Networks is keyed by network name), which covers every
+// Names of containers, volumes and networks carry the prefix on the host, and
+// those of images the owner's namespace (see images.go); both come off again
+// in every answer, so clients see the names they gave. They are stripped
+// wherever a string in a JSON answer starts with one (keys too:
+// NetworkSettings.Networks is keyed by network name), which covers every
 // place podman reports a name without a list of them to maintain.
 
-func stripPrefix(v any, prefix string) any {
+func stripPrefix(v any, prefixes ...string) any {
 	switch x := v.(type) {
 	case string:
-		return strip(x, prefix)
+		return strip(x, prefixes)
 	case []any:
 		for i := range x {
-			x[i] = stripPrefix(x[i], prefix)
+			x[i] = stripPrefix(x[i], prefixes...)
 		}
 		return x
 	case map[string]any:
 		out := make(map[string]any, len(x))
 		for k, val := range x {
-			out[strip(k, prefix)] = stripPrefix(val, prefix)
+			out[strip(k, prefixes)] = stripPrefix(val, prefixes...)
 		}
 		return out
 	}
 	return v
 }
 
-func strip(s, prefix string) string {
-	if strings.HasPrefix(s, prefix) {
-		return s[len(prefix):]
-	}
-	if strings.HasPrefix(s, "/"+prefix) { // names in listings: "/name"
-		return "/" + s[len(prefix)+1:]
+func strip(s string, prefixes []string) string {
+	for _, prefix := range prefixes {
+		if strings.HasPrefix(s, prefix) {
+			return s[len(prefix):]
+		}
+		if strings.HasPrefix(s, "/"+prefix) { // names in listings: "/name"
+			return "/" + s[len(prefix)+1:]
+		}
 	}
 	return s
 }
