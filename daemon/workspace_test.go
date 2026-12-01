@@ -917,9 +917,9 @@ func TestExportImport(t *testing.T) {
 }
 
 // An agent ending its last turn on merge-and-continue waits for the deploy of
-// its work, not for one of what came before it, and is then sent back into the
-// merged task (see carryOn). A run there that changes nothing leaves it merged; one that
-// changes something carries on in a task of its own.
+// its work, not for one of what came before it, and then carries on in a
+// follow-up (see carryOn), which a scheduled run's is too; the merged task
+// stays as it is.
 func TestMergeAndContinue(t *testing.T) {
 	task, origin := testTask(t)
 	p := task.p
@@ -946,43 +946,67 @@ func TestMergeAndContinue(t *testing.T) {
 		t.Fatal("a later merge did not take merge-and-continue back")
 	}
 	task.info.Continue = true
+	task.info.Scheduled, task.info.RunAt = "9", 1
 	mergeAndLand(t, task, "")
 	merged := gitRun(t, origin, "rev-parse", "main")
 	if task.info.AwaitDeploy != merged || task.info.Continue {
 		t.Fatalf("waiting for %q, want %q", task.info.AwaitDeploy, merged)
 	}
 	p.carryOn(before, "deployed what came before")
-	if task.info.AwaitDeploy == "" || task.info.AfterMerge {
-		t.Error("a deploy that does not hold the work sent the agent back in")
+	if task.info.AwaitDeploy == "" || len(p.tasks) != 1 {
+		t.Error("a deploy that does not hold the work had the agent carry on")
 	}
-	// Sent back into the merged task itself, as carryOn does, in a fresh clone.
-	task.info.Phase, task.info.AfterMerge, task.info.AwaitDeploy = PhaseAgent, true, ""
-	if err := task.ensureWorkspace(); err != nil {
-		t.Fatal(err)
-	}
-	task.info.Phase = PhaseAgent
-	task.onTurnEnd(TurnEnd{Text: "[done]: It works where it runs."})
-	if task.info.Phase != PhaseMerged || task.info.AfterMerge || task.hasWorkspace() || len(p.tasks) != 1 {
-		t.Fatalf("a check that changed nothing left the task %s, %d tasks", task.info.Phase, len(p.tasks))
-	}
-
-	task.info.Phase, task.info.AfterMerge = PhaseAgent, true
-	task.info.Scheduled, task.info.RunAt = "9", 1 // a scheduled run's, its fork stays one
-	if err := task.ensureWorkspace(); err != nil {
-		t.Fatal(err)
-	}
-	writeWork(t, task, "c.txt", "three\n")
-	writeWork(t, task, commitMessageFile, "Add c\n")
-	writeWork(t, task, summaryFile, "Added c.\n")
-	task.onTurnEnd(TurnEnd{Text: "[merge]: Added c."})
+	p.carryOn(merged, "deployed")
+	p.m.mu.Lock()
 	f := p.tasks["2"]
-	if f == nil || f.info.Title != runMark+"Add c" || f.info.Scheduled != "9" || f.info.RunAt != 1 || f.info.Phase != PhaseHuman || task.info.Title != "Add b" {
-		t.Fatalf("the task carrying the new work on: %+v", f)
+	p.m.mu.Unlock()
+	if f == nil {
+		t.Fatal("the deploy of the work made no follow-up")
 	}
-	if got := readFile(filepath.Join(f.repoDir(), "c.txt")); got != "three\n" {
-		t.Errorf("it has %q of the new work", got)
+	f.lock()
+	title, scheduled, runAt := f.info.Title, f.info.Scheduled, f.info.RunAt
+	f.unlock()
+	if title != "Follow-up: Add b" || scheduled != "9" || runAt != 1 {
+		t.Errorf("the follow-up is %q, a run of %q at %d", title, scheduled, runAt)
 	}
-	if task.info.Phase != PhaseMerged || task.hasWorkspace() {
+	if got := readFile(filepath.Join(f.repoDir(), "b.txt")); got != "two\n" {
+		t.Errorf("its clone has %q of the merged work", got)
+	}
+	if task.info.Phase != PhaseMerged || task.info.AwaitDeploy != "" || task.hasWorkspace() || task.archiveAt() == "" {
+		t.Errorf("the merged task is %s, waiting for %q, workspace %v, archive %q", task.info.Phase, task.info.AwaitDeploy, task.hasWorkspace(), task.archiveAt())
+	}
+}
+
+// Where the merge is not followed by a deploy, the agent carries on as soon
+// as its work has landed.
+func TestMergeAndContinueWithoutDeploy(t *testing.T) {
+	task, _ := testTask(t)
+	p := task.p
+	p.info.Tasks = map[string]*TaskInfo{task.tid: task.info}
+	p.info.NextTask = 2
+	task.info.OnReady = AnswerMerge
+	if err := task.ensureWorkspace(); err != nil {
+		t.Fatal(err)
+	}
+	writeWork(t, task, "b.txt", "two\n")
+	writeWork(t, task, commitMessageFile, "Add b\n")
+	writeWork(t, task, summaryFile, "Added b.\n")
+	task.onTurnEnd(TurnEnd{Text: "[merge-and-continue]: Added b."})
+	waitLanded(t, task)
+	// The follow-up is made once the merge has landed, and the task parked after.
+	for i := 0; ; i++ {
+		p.m.mu.Lock()
+		f := p.tasks["2"]
+		p.m.mu.Unlock()
+		if f != nil && task.archiveAt() != "" {
+			break
+		}
+		if i == 100 {
+			t.Fatalf("the merge left follow-up %v, archive %q", f, task.archiveAt())
+		}
+		time.Sleep(100 * time.Millisecond)
+	}
+	if task.info.Phase != PhaseMerged || task.info.Continue || task.hasWorkspace() {
 		t.Errorf("the merged task is %s, workspace %v", task.info.Phase, task.hasWorkspace())
 	}
 }

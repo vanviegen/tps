@@ -139,8 +139,7 @@ type TaskInfo struct {
 	RunAt         int64          `json:"runAt,omitempty"`             // ms epoch its schedule started it at
 	Overruns      int            `json:"overruns,omitempty"`          // how often such a run had its budget raised to wrap up in (see overrunL)
 	Continue      bool           `json:"continue,omitempty"`          // its agent's last turn ended on merge-and-continue (see landed)
-	AfterMerge    bool           `json:"afterMerge,omitempty"`        // it is merged, and its agent was sent back in as it asked (see carryOn)
-	AwaitDeploy   string         `json:"awaitDeploy,omitempty"`       // the commit it merged as, whose deploy sends the agent back in (see landed)
+	AwaitDeploy   string         `json:"awaitDeploy,omitempty"`       // the commit it merged as, whose deploy has the agent carry on (see landed)
 	Requested     string         `json:"requested,omitempty"`         // the task whose agent asked for this one, until the user has opened it (see board.go)
 	Bundled       []change       `json:"bundled,omitempty"`           // what the bundle of a parked task changes, read once (see bundleChanges)
 
@@ -391,7 +390,6 @@ func (t *Task) publishL() {
 	t.pubL("review", orNil(t.info.Review))
 	t.pubL("phase", t.info.Phase)
 	t.pubL("phaseAt", t.info.PhaseAt)
-	t.pubL("afterMerge", orNil(t.info.AfterMerge))
 	t.pubL("commitMessage", orNil(t.info.CommitMessage))
 	t.pubL("skipTests", t.info.SkipTests)
 	t.pubL("spent", orNil(t.info.Spent))
@@ -1263,6 +1261,7 @@ func (t *Task) send(text, id string) {
 		t.unlock()
 		return
 	}
+	t.touchL()       // no longer idle, long as it may have sat: its container is not swept from under the agent on its way in
 	t.clearLimitL()  // a turn now is what the wait was for, or what replaces it
 	t.holdL("", nil) // the work is about to change: a merge held back makes its commit anew
 	if t.overBudgetL() && !t.overrunL() {
@@ -1392,9 +1391,20 @@ func (t *Task) probeContextParts(c *Container) {
 
 // stopAgent hands the task to the human, interrupting any agent turn (or
 // merge), and reports whether it cut a turn short. No save point: the callers
-// here are clearing the way for something else — a merge, a close, a revert —
-// whose own work is what comes next.
+// here are clearing the way for something else — a review, a revert — whose
+// own work is what comes next.
 func (t *Task) stopAgent() bool {
+	cutOff := t.haltAgent()
+	t.lock()
+	t.toHumanL()
+	t.unlock()
+	return cutOff
+}
+
+// haltAgent is stopAgent for a task on its way to a phase of its own — a
+// merge, a close — which never passes through the human's: no dashboard sees
+// it handed over, only to be taken away.
+func (t *Task) haltAgent() bool {
 	t.lock()
 	s := t.session
 	// A turn running while the task is not the agent's is a /compact of the
@@ -1410,9 +1420,6 @@ func (t *Task) stopAgent() bool {
 	if s != nil {
 		t.stopSession(s)
 	}
-	t.lock()
-	t.toHumanL()
-	t.unlock()
 	return cutOff
 }
 
@@ -1496,7 +1503,7 @@ func (t *Task) MoveTo(phase Phase) error {
 // beside merging, and recommends merging.
 func (t *Task) Close() error {
 	defer t.p.m.work()()
-	t.stopAgent()
+	t.haltAgent()
 	t.lock()
 	t.setCommitMessageL("")
 	t.setPhaseL(PhaseClosed)
@@ -1515,11 +1522,9 @@ const commitMessageFile = ".tps-commit-message"
 // setCommitMessageL records what the file says, which is also whether the
 // work is ready to merge: the dashboard offers the merge while it says anything.
 // A task is named after the commit it is to become, whatever it was called
-// before, so the board and the git log agree. A task its agent carries on in
-// after the merge became its commit already: what is written there is for the
-// task the new work goes to (see endAfterMerge).
+// before, so the board and the git log agree.
 func (t *Task) setCommitMessageL(message string) {
-	if message != t.info.CommitMessage && !t.info.AfterMerge {
+	if message != t.info.CommitMessage {
 		t.info.CommitMessage = message
 		if summary, _, _ := strings.Cut(message, "\n"); strings.TrimSpace(summary) != "" {
 			t.info.Title = strings.TrimSpace(summary)
@@ -1668,15 +1673,19 @@ func (t *Task) Merge(message string, skipTests bool) error {
 	if t.phase() == PhaseMerging {
 		return nil
 	}
-	t.stopAgent()
+	t.haltAgent()
+	var err error
 	if message = strings.TrimSpace(message); message != "" {
-		if err := os.WriteFile(filepath.Join(t.repoDir(), commitMessageFile), []byte(message+"\n"), 0o644); err != nil {
-			return err
-		}
+		err = os.WriteFile(filepath.Join(t.repoDir(), commitMessageFile), []byte(message+"\n"), 0o644)
 	}
 	t.lock()
 	defer t.unlock()
+	if err != nil {
+		t.toHumanL() // its agent is stopped
+		return err
+	}
 	t.info.SkipTests = skipTests
+	t.clearLimitL() // the work is merged as it stands, whatever its agent was waiting to do to it
 	t.setPhaseL(PhaseMerging)
 	return nil
 }
@@ -1700,8 +1709,8 @@ func hasWork(repo string) (bool, error) {
 
 // landed finishes a task whose work is on the branch now, as commit (or that
 // had none to put there): it is Done, and its workspace is gone. An agent that
-// ended on merge-and-continue is sent back in, now or once the deploy that
-// follows the merge, where the task says so, is through (see carryOn).
+// ended on merge-and-continue carries on in a follow-up, now or once the deploy
+// that follows the merge, where the task says so, is through (see carryOn).
 func (t *Task) landed(note, commit string) {
 	t.note(note)
 	// Before the task is Done, so it never sits there with a workspace someone
@@ -1723,96 +1732,39 @@ func (t *Task) landed(note, commit string) {
 	t.queueL("merged", mergedPrompt(t.p.defaultBranch))
 	t.setPhaseL(PhaseMerged)
 	carryOn := t.info.Continue && commit != ""
-	t.info.Continue, t.info.AfterMerge = false, false
+	t.info.Continue = false
 	deploys := commit != "" && t.p.deploy != "" && t.onMergeL() == AnswerDeploy
 	if carryOn && deploys {
 		t.info.AwaitDeploy = commit
 	}
 	t.p.m.saveL()
 	t.unlock()
-	t.park()
+	if deploys || !carryOn {
+		t.park()
+	}
 	if deploys {
 		_ = t.p.Deploy("")
 	} else if carryOn {
-		t.carryOn("the work is merged, and not deployed: the task is not set to deploy on merge.")
+		t.carryOn("the work is merged, and not deployed: the task is not set to deploy on merge.") // which parks the task (see followUp)
 	}
 }
 
-// carryOn sends the agent back into its merged task, as it asked, told how
-// the merge went: in a fresh clone of the branch, and what it changes there
-// becomes a task of its own (see endAfterMerge).
+// carryOn has the agent of a merged task carry on, as it asked, told how the
+// merge went: in a follow-up, which is a task like any other from there on,
+// while this one stays the commit it became.
 func (t *Task) carryOn(outcome string) {
-	t.lock()
-	t.info.AwaitDeploy = ""
-	t.info.AfterMerge = true
-	t.dropPendingL("merged") // that it is not in a follow-up is what the prompt says
-	t.p.m.saveL()
-	t.unlock()
-	t.note("The agent asked to carry on after the merge; sending it back in")
-	t.kick(continuePrompt(t.p.defaultBranch, outcome))
-}
-
-// endAfterMerge ends a run of an agent sent back into its merged task (see
-// carryOn). One that changed nothing — a check of the work where it runs, say —
-// leaves the task merged, or with the user where the agent is blocked. One
-// that changed something carries on in a fork, named after its commit message
-// like any task, with the conversation and that work, which takes the status
-// from there; the merged task stays as it was.
-func (t *Task) endAfterMerge(status, summary string, work bool) {
-	t.deliverSummary()
-	t.mark("Agent", summary)
-	if work {
-		f, err := t.continueIn()
-		if err != nil {
-			t.noteErr("Carrying the work on in a task of its own failed", err)
-			t.lock()
-			t.setPhaseL(PhaseHuman)
-			t.unlock()
-			return
-		}
-		message := f.commitMessage()
-		f.lock()
-		f.info.Scheduled, f.info.RunAt = t.info.Scheduled, t.info.RunAt // a run's work goes on unwatched
-		f.info.CommitMessage = ""                                       // which the fork took as is: this names it
-		f.setCommitMessageL(message)
-		f.publishL()
-		f.info.Continue = status == turnMergeAndContinue
-		to := AnswerHuman
-		if status == turnMerge || status == turnMergeAndContinue {
-			to = f.handsOnL()
-		}
-		f.unlock()
-		f.handOn(to)
-	} else if status == turnBlocked {
-		t.lock()
-		t.setPhaseL(PhaseHuman)
-		t.unlock()
+	f, err := t.followUp()
+	if err != nil {
+		t.noteErr("Carrying on in a follow-up task failed", err)
 		return
 	}
-	t.cloneMu.Lock()
-	if err := t.dropWorkspace(); err != nil {
-		logf("%s: dropping the workspace: %v", t.key(), err)
-	}
-	t.cloneMu.Unlock()
-	t.lock()
-	t.info.AfterMerge = false
-	t.setPhaseL(PhaseMerged)
-	t.unlock()
-	t.park()
-}
-
-// continueIn forks the task at its last save point: the conversation, and the
-// steps since it was picked up after the merge.
-func (t *Task) continueIn() (*Task, error) {
-	log, points, err := t.chatPoints()
-	if err != nil {
-		return nil, err
-	}
-	last := points[len(points)-1]
-	tid, err := t.fork("", last, &last, log, "", false)
-	t.lock()
-	defer t.unlock()
-	return t.p.tasks[tid], err
+	f.lock()
+	f.info.Scheduled, f.info.RunAt = t.info.Scheduled, t.info.RunAt // a run's follow-up goes on unwatched
+	f.p.m.saveL()
+	f.publishL()
+	f.unlock()
+	f.note("The agent asked to carry on after the merge; sending it in")
+	f.kick(continuePrompt(outcome))
 }
 
 // handsOnL is where work the agent reports ready goes, as the task is set: to
@@ -3081,13 +3033,15 @@ func (t *Task) startSession() (*Session, error) {
 		t.onSessionExit(s, code, errTail)
 	}
 	s, err = startClaude(opts)
+	// The task's before its exit is heard of: one that dies at once would
+	// otherwise be kept as the session, dead, with a turn that never ends.
+	t.lock()
+	t.session = s
+	t.unlock()
 	close(ready)
 	if err != nil {
 		return nil, err
 	}
-	t.lock()
-	t.session = s
-	t.unlock()
 	go t.probeContextParts(c)
 	return s, nil
 }
@@ -3351,11 +3305,6 @@ func (t *Task) onTurnEnd(end TurnEnd) {
 	}
 	t.statusNudges = 0
 	ready := (status == turnMerge || status == turnMergeAndContinue) && !end.Failed && !t.p.info.Scratch
-	if t.info.AfterMerge {
-		t.unlock()
-		t.endAfterMerge(status, summary, work)
-		return
-	}
 	// The latest status decides, but for the merge it goes on with: told to
 	// end on merge there, an agent has not taken back carrying on after it.
 	if t.info.Phase != PhaseMerging || status == turnMergeAndContinue {
@@ -3386,7 +3335,7 @@ func (t *Task) onTurnEnd(end TurnEnd) {
 	if status == turnDone && !t.p.info.Scratch && t.mergesByItselfL() {
 		t.unlock()
 		t.mark("Agent", summary)
-		t.stopAgent()
+		t.haltAgent()
 		t.landed("The agent reports there is nothing to merge; task done", "")
 		return
 	}

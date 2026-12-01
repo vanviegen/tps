@@ -18,6 +18,11 @@
 - A merged task forks from any of its save points: the conversation alone,
   onto a fresh clone of the default branch, its work being in already. The
   fork dialog asks for the new task's title, prefilled with the usual one.
+- An agent that asked to carry on after its merge does so in a follow-up
+  task, as a message of yours to a merged task does, instead of inside the
+  merged one: it moves across the board like any task, to be stopped,
+  answered, reviewed and merged, and the merged task counts as done for the
+  tasks waiting for it.
 - Paths a project's `.gitattributes` marks `merge=main` or `merge=task` take
   that side's version when merging, rather than conflicting and sending the
   agent in.
@@ -42,7 +47,9 @@
 - Fixes: the seconds beside "Thinking" and the like count from when
   that began, not from when the task was opened; a fork keeps the title it
   was given rather than taking its source's; the tooltip over a task's title
-  no longer repeats a title cut from its description.
+  no longer repeats a title cut from its description; a task being merged or
+  closed is no longer handed to you for a moment on its way; a container that
+  sat idle is not shut down under an agent just sent in.
 
 ## 0.6.0
 

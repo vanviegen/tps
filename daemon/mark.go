@@ -583,7 +583,8 @@ func (t *Task) workable() (*Task, error) {
 // followUp carries a merged task on in a task of its own, whose work becomes a
 // commit of its own: the conversation, the agent's memory and the uploads, with
 // a fresh clone of the branch to work in, and the notes waiting for the agent
-// (that its work was merged).
+// (that its work was merged). An agent that waited for the deploy to carry on
+// by itself (see landed) has been overtaken.
 func (t *Task) followUp() (*Task, error) {
 	defer t.p.m.work()()
 	// Read from the files, and compressed again after (see park).
@@ -592,6 +593,7 @@ func (t *Task) followUp() (*Task, error) {
 	}
 	defer t.park()
 	t.lock()
+	t.info.AwaitDeploy = ""
 	src := *t.info
 	title := "Follow-up: " + src.Title
 	f := t.p.newForkL(&src, title)

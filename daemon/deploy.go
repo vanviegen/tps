@@ -98,7 +98,7 @@ func (p *Project) deployOnce(jt *Task, commit string) bool {
 	return true
 }
 
-// carryOn sends back in the agents waiting for the deploy of their work (see
+// carryOn has the agents waiting for the deploy of their work carry on (see
 // landed): with a deploy of sha that holds it, or with a failed one (no
 // sha), after which none follows by itself.
 func (p *Project) carryOn(sha, outcome string) {

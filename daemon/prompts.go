@@ -54,7 +54,7 @@ const turnRule = `
 End every turn with a message whose last paragraph is its status line: "[<status>]: " and one brief sentence on what this turn did, such as "[merge]: Read the config file at startup, with tests." TPS commits your working tree when your turn ends, as a save point named after that sentence, which the user can put the task back to or start a second task from: it covers this turn, .tps-commit-message the whole task. The status says what becomes of the task now:
 - done: there is nothing to merge, the work holding no changes and no .tps-commit-message (a question answered, or nothing found to do). A task set to merge by itself is then finished; any other goes to the user.
 - merge: the work is ready, .tps-commit-message says as what, and .tps-summary tells the user about it. TPS has it reviewed, merges it, or offers the user the merge button, as the task is set to.
-- merge-and-continue: the same, where you want to carry on once the work is merged, to check it live or to build on it. Once it is merged, and deployed where the task is set to deploy on merge, you are sent back in, told how that went, on a fresh clone of the branch; what you change from there becomes a task of its own.
+- merge-and-continue: the same, where you want to carry on once the work is merged, to check it live or to build on it. Once it is merged, and deployed where the task is set to deploy on merge, you are sent back in, told how that went, in a follow-up task with this conversation and a fresh clone of the branch: what you change there becomes a commit of its own.
 - blocked: a question or a blocker only the user can resolve, which your message explains: the task goes to the user.`
 
 // reviewSystem is the reviewer's system prompt, in place of systemPrompt: it
@@ -212,17 +212,14 @@ or rebase yourself, and write a fresh .tps-commit-message, covering only this fo
 work, once it is ready.`, branch)
 }
 
-// continuePrompt sends the agent of a merged task back in, as it asked by
-// ending on merge-and-continue (see carryOn), with how the merge and the
-// deploy after it went.
-func continuePrompt(branch, outcome string) string {
+// continuePrompt sends the agent of a merged task in to carry on, as it asked
+// by ending on merge-and-continue (see carryOn), with how the merge and the
+// deploy after it went. It follows mergedPrompt, which says where it now is.
+func continuePrompt(outcome string) string {
 	return `You ended your turn on merge-and-continue, and are back: ` + outcome + `
 
-/work is a new clone of '` + branch + `', your merged work in it (git log); the old workspace is gone
-with everything that was only in it. Carry on with the task — check the work where it runs now,
-or take on what is left. Where you change nothing, end on done or blocked, and the task stays
-merged. Where you change something, it becomes a task of its own with this conversation: write
-a fresh .tps-commit-message for it, covering only the new work, and end on the status that fits.`
+Carry on with the task: check the work where it runs now, or take on what is left. Where
+there is nothing to change, end on done, or on blocked where the user has to act.`
 }
 
 // fallbackPrompt says the task runs in the default image because its own

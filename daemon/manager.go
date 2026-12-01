@@ -722,6 +722,14 @@ func (m *Manager) parkAll() {
 	}
 }
 
+// idleL: the task's container is up with nobody using it — no agent's turn, no
+// dashboard, a job's run or a merge's test, which wait on what runs in there —
+// for long enough to take it down.
+func (t *Task) idleL() bool {
+	return t.status == StatusUp && !t.workingL() && t.viewers == 0 && time.Since(t.lastActivity) > idleShutdown &&
+		!(t.job() && t.info.Phase == PhaseMerging) && !t.testing
+}
+
 // sweep is the minute's housekeeping: the 'dirty' flags, the auto-starts no
 // event announced (a daemon that restarted with tasks already waiting), the
 // scheduled runs whose time has come, and the workspaces and VS Codes nobody
@@ -751,8 +759,7 @@ func (m *Manager) sweep() {
 			if now > t.info.LimitUntil+time.Minute.Milliseconds() {
 				overdue = append(overdue, t)
 			}
-		} else if t.status == StatusUp && !t.workingL() && t.viewers == 0 && time.Since(t.lastActivity) > idleShutdown &&
-			!(t.job() && t.info.Phase == PhaseMerging) && !t.testing { // a job's run or a merge's test waits on what runs in there
+		} else if t.idleL() {
 			idle = append(idle, t)
 		}
 	}
@@ -765,6 +772,14 @@ func (m *Manager) sweep() {
 			t.lock()
 			t.touchL()
 			t.unlock()
+			continue
+		}
+		// Taking the ones before it down took a while: an agent may have been
+		// sent into this one since (see send).
+		t.lock()
+		still := t.idleL()
+		t.unlock()
+		if !still {
 			continue
 		}
 		if t.phase() == PhasePlan { // no agent to tell: there has been none yet
