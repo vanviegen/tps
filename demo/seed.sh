@@ -272,7 +272,7 @@ chat standup 4 0
 say 0 '"k":"user","text":"Add `standup say`: read today'"'"'s notes aloud, for the days I join the call from my phone. Use a text-to-speech model through OpenRouter."'
 say 7 '"k":"thinking","text":"Before wiring a model in, try one: that takes a key, and the budget left is too little.","detail":"Before wiring a model in, try one or two voices on a real note: that takes an OpenRouter key, and the task has too little OpenRouter budget left for a few minutes of audio."'
 say 4 '"k":"tool","id":"g1","name":"Read","text":"standup.js","arg":"standup.js","res":"76 lines"'
-say 6 '"k":"tool","id":"g2","name":"Bash","text":"ask for an OpenRouter key","arg":"/tps/guest-tool openrouter 2"'
+say 6 '"k":"tool","id":"g2","name":"Bash","text":"ask for an OpenRouter key","arg":"/tps/guest-tool openrouter 2 \"Try two voices on today'"'"'s notes\""'
 say 1 '"k":"note","text":"the agent asks for $2 of OpenRouter spending, more than the task'"'"'s OpenRouter budget has left"'
 
 # snip #7 — closed without merging. Its workspace is made the way an older TPS
@@ -472,6 +472,7 @@ cat >"$CONFIG.new" <<JSON
 					"openrouterBudget": 1,
 					"openrouterGranted": 0.25,
 					"openrouterAsk": 2,
+					"openrouterReason": "Try two text-to-speech voices on a few minutes of today's notes, to pick one for standup say.",
 					"phaseAt": $(ms 0 1)
 				},
 				"5": {

@@ -16,18 +16,23 @@ import (
 )
 
 // An agent may ask for OpenRouter spending with '/tps/guest-tool openrouter
-// <usd>': to reach models its own agent does not offer, or to test something
+// <usd> <reason>': to reach models its own agent does not offer, or to test something
 // that calls an LLM API. What it gets is the task's key, made on this host's
 // OpenRouter account with the management key the user set for the host at the
 // first request, so the agent keeps the one key it has. A request names how
 // much the key should have left to spend, and its limit is raised by what it
 // lacks of that: nothing, where the agent merely asks for the key again. The
 // task's OpenRouter budget is how much may be handed out so without asking; a
-// raise beyond it waits for the user, who may raise the budget or turn the
-// request down.
+// raise beyond it waits for the user, who is shown the reason and may raise
+// the budget or turn the request down.
 //
 // The tool asks with a request of the kind "openrouter" (see requests.go),
-// whose body is the amount; one at a time is taken up.
+// whose body is an orRequest; one at a time is taken up.
+
+type orRequest struct {
+	Amount float64 `json:"amount"`
+	Reason string  `json:"reason"`
+}
 
 // orAnswer is the answer to such a request: a key and its limit, or why there is none.
 type orAnswer struct {
@@ -138,25 +143,25 @@ func (t *Task) checkORRequestL() {
 	if len(reqs) == 0 {
 		return
 	}
-	var amount float64
-	err := json.Unmarshal(reqs[0].Body, &amount)
+	var req orRequest
+	err := json.Unmarshal(reqs[0].Body, &req)
 	switch {
-	case err != nil || amount <= 0:
-		t.answerOR(orAnswer{Error: "the request names no amount of USD"})
+	case err != nil || req.Amount <= 0 || req.Reason == "":
+		t.answerOR(orAnswer{Error: "the request names no amount of USD, or no reason"})
 	case t.p.m.orKey == "":
 		t.note("The agent asked for OpenRouter access, which this host has no management key for")
 		t.answerOR(orAnswer{Error: "this host has no OpenRouter management key, so TPS cannot make keys here"})
 	default:
 		t.orBusy = true
-		go t.takeORRequest(amount)
+		go t.takeORRequest(req)
 	}
 }
 
-// takeORRequest answers a request for a key with amount USD left to spend:
-// with the key as it is, where it has that left; with its limit raised by what
-// it lacks, where the budget has room for that; and otherwise with the
+// takeORRequest answers a request for a key with req.Amount USD left to
+// spend: with the key as it is, where it has that left; with its limit raised
+// by what it lacks, where the budget has room for that; and otherwise with the
 // question for the user.
-func (t *Task) takeORRequest(amount float64) {
+func (t *Task) takeORRequest(req orRequest) {
 	t.lock()
 	mgmtKey, k := t.p.m.orKey, t.info.ORKey
 	t.unlock()
@@ -165,7 +170,7 @@ func (t *Task) takeORRequest(amount float64) {
 	if k != nil {
 		left, err = openRouterLeft(mgmtKey, k.Hash)
 	}
-	raise := math.Ceil((amount-left)*100) / 100 // in whole cents
+	raise := math.Ceil((req.Amount-left)*100) / 100 // in whole cents
 	t.lock()
 	defer t.unlock()
 	switch {
@@ -179,7 +184,7 @@ func (t *Task) takeORRequest(amount float64) {
 		t.answerOR(orAnswer{Error: "that is more than this scheduled run's OpenRouter budget has left, and nobody is there to raise it"})
 	case raise > t.orRoomL()+0.005:
 		t.note(fmt.Sprintf("The agent asks for $%g more of OpenRouter spending, more than the task's OpenRouter budget has left", raise))
-		t.info.ORAsk = raise
+		t.info.ORAsk, t.info.ORReason = raise, req.Reason
 		t.p.m.saveL()
 		t.publishL()
 	default:
@@ -210,7 +215,7 @@ func (t *Task) GrantOpenRouter(budget any) error {
 		t.unlock()
 		return fmt.Errorf("That OpenRouter budget leaves $%.2f for a request of $%g", max(room, 0), amount)
 	}
-	t.info.ORAsk = 0
+	t.info.ORAsk, t.info.ORReason = 0, ""
 	t.orBusy = true
 	t.p.m.saveL()
 	t.publishL()
@@ -226,7 +231,7 @@ func (t *Task) RejectOpenRouter() error {
 	if t.info.ORAsk == 0 {
 		return errors.New("The agent's request has been answered already")
 	}
-	t.info.ORAsk = 0
+	t.info.ORAsk, t.info.ORReason = 0, ""
 	t.p.m.saveL()
 	t.publishL()
 	t.answerOR(orAnswer{Error: "the user turned the request down"})
@@ -268,8 +273,8 @@ func (t *Task) grantOpenRouter(amount float64) {
 // request already standing is waited for rather than made again, so running
 // the same command after a wait ran out picks up where it left off.
 func (st *guestTool) openRouter(args []string) int {
-	if len(args) != 1 {
-		return st.fail(errors.New("openrouter: how many USD of spending should the key allow?"))
+	if len(args) != 2 || strings.TrimSpace(args[1]) == "" {
+		return st.fail(errors.New("openrouter: how many USD of spending should the key allow, and what for?"))
 	}
 	amount, err := strconv.ParseFloat(args[0], 64)
 	if err != nil || amount <= 0 {
@@ -278,7 +283,7 @@ func (st *guestTool) openRouter(args []string) int {
 	var id string
 	if standing := readRequests(st.root, "openrouter", true); len(standing) > 0 {
 		id = standing[0].ID
-	} else if id, err = st.put("openrouter", amount); err != nil {
+	} else if id, err = st.put("openrouter", orRequest{amount, strings.TrimSpace(args[1])}); err != nil {
 		return st.fail(err)
 	}
 	for deadline := time.Now().Add(orWait); time.Now().Before(deadline); time.Sleep(500 * time.Millisecond) {

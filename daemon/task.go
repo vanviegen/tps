@@ -124,6 +124,7 @@ type TaskInfo struct {
 	ORGranted     float64        `json:"openrouterGranted,omitempty"` // the USD of OpenRouter spending it was granted so far
 	ORKey         *orKey         `json:"openrouterKey,omitempty"`     // the key it is handed, its limit raised with every grant
 	ORAsk         float64        `json:"openrouterAsk,omitempty"`     // a request of the agent's beyond that budget, waiting for the user
+	ORReason      string         `json:"openrouterReason,omitempty"`  // what the agent says it wants that for
 	Suggestion    map[string]any `json:"suggestion,omitempty"`        // project settings the agent suggests, waiting for the user (see settings.go)
 	Context       int64          `json:"context,omitempty"`           // tokens the conversation came to at the agent's last turn
 	Window        *ContextWindow `json:"window,omitempty"`            // and what claude's window holds besides it (see context.go)
@@ -397,6 +398,7 @@ func (t *Task) publishL() {
 	t.pubL("openrouterBudget", optional(t.info.ORBudget))
 	t.pubL("openrouterGranted", orNil(t.info.ORGranted))
 	t.pubL("openrouterAsk", orNil(t.info.ORAsk))
+	t.pubL("openrouterReason", orNil(t.info.ORReason))
 	if t.info.Suggestion != nil {
 		t.pubL("suggestion", t.info.Suggestion)
 	} else {

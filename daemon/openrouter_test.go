@@ -22,12 +22,12 @@ func TestOpenRouterRequestBeyondBudget(t *testing.T) {
 	budget := 2.0
 	task.info.ORBudget, task.info.ORGranted = &budget, 1
 	st := &guestTool{root: dir}
-	if _, err := st.put("openrouter", 3); err != nil {
+	if _, err := st.put("openrouter", orRequest{3, "voices"}); err != nil {
 		t.Fatal(err)
 	}
 
-	task.takeORRequest(3)
-	if task.info.ORAsk != 3 || task.orBusy {
+	task.takeORRequest(orRequest{3, "voices"})
+	if task.info.ORAsk != 3 || task.info.ORReason != "voices" || task.orBusy {
 		t.Fatalf("the request should wait for the user: asking %g", task.info.ORAsk)
 	}
 	if err := task.GrantOpenRouter("3.5"); err == nil || task.info.ORAsk != 3 {
@@ -36,7 +36,7 @@ func TestOpenRouterRequestBeyondBudget(t *testing.T) {
 	if err := task.RejectOpenRouter(); err != nil {
 		t.Fatal(err)
 	}
-	if code := st.openRouter([]string{"3"}); code == 0 || len(readRequests(dir, "openrouter", true)) > 0 {
+	if code := st.openRouter([]string{"3", "voices"}); code == 0 || len(readRequests(dir, "openrouter", true)) > 0 {
 		t.Errorf("a rejected request should fail, and be gone once read: %d", code)
 	}
 }
@@ -44,7 +44,7 @@ func TestOpenRouterRequestBeyondBudget(t *testing.T) {
 // The tool prints the key the daemon answered with.
 func TestOpenRouterToolReadsKey(t *testing.T) {
 	dir := t.TempDir()
-	id, err := (&guestTool{root: dir}).put("openrouter", 3)
+	id, err := (&guestTool{root: dir}).put("openrouter", orRequest{3, "voices"})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -54,7 +54,7 @@ func TestOpenRouterToolReadsKey(t *testing.T) {
 	r, w, _ := os.Pipe()
 	stdout := os.Stdout
 	os.Stdout = w
-	code := (&guestTool{root: dir}).openRouter([]string{"3"})
+	code := (&guestTool{root: dir}).openRouter([]string{"3", "voices"})
 	os.Stdout = stdout
 	w.Close()
 	out := make([]byte, 100)
@@ -119,19 +119,19 @@ func TestOpenRouterRaisesWhatTheKeyLacks(t *testing.T) {
 	defer func() { openRouterClient.Transport = transport }()
 	st := &guestTool{root: dir}
 
-	if _, err := st.put("openrouter", 1); err != nil {
+	if _, err := st.put("openrouter", orRequest{1, "voices"}); err != nil {
 		t.Fatal(err)
 	}
-	task.takeORRequest(1)
-	if code := st.openRouter([]string{"1"}); code != 0 || task.info.ORGranted != 2 || len(calls) != 1 {
+	task.takeORRequest(orRequest{1, "voices"})
+	if code := st.openRouter([]string{"1", "voices"}); code != 0 || task.info.ORGranted != 2 || len(calls) != 1 {
 		t.Fatalf("a key with enough left should be handed out as it is: %d, granted %g, calls %q", code, task.info.ORGranted, calls)
 	}
 
-	if _, err := st.put("openrouter", 2); err != nil {
+	if _, err := st.put("openrouter", orRequest{2, "voices"}); err != nil {
 		t.Fatal(err)
 	}
 	task.orBusy = true
-	task.takeORRequest(2)
+	task.takeORRequest(orRequest{2, "voices"})
 	for busy := true; busy; time.Sleep(10 * time.Millisecond) {
 		task.lock()
 		busy = task.orBusy

@@ -715,13 +715,21 @@ export function drawAgent(pid: string, tid: string, $t: any): void {
 			// daemon/task.go).
 			if ($t.review) drawStrip('warning', '⚠ The automated review asks for changes; they are in the message box below, to send on, reword or clear');
 		});
-		// Asked mid-turn: the agent waits on the answer, whatever the phase says.
+		// A request for OpenRouter spending beyond the task's OpenRouter budget
+		// (see daemon/openrouter.go), shown as an ask is: the agent waits on the
+		// answer, whatever the phase says. Granting raises the budget to just make room.
 		A(() => {
-			if (!$t.openrouterAsk) return;
-			drawStrip('warning', `⚠ The agent asks for $${$t.openrouterAsk} more of OpenRouter spending, beyond the task’s OpenRouter budget`,
-				() => S.button({ content: 'Answer…', attrs: '.small .warning', click: () => openRouterDialog(pid, tid, $t) }));
+			const ask = $t.openrouterAsk;
+			if (!ask) return;
+			const budget = Math.round(((A.peek($t, 'openrouterGranted') ?? 0) + ask) * 100) / 100;
+			drawStrip('primary', () => {
+				A('strong text=', `The agent asks for $${ask} more of OpenRouter spending, beyond the task’s OpenRouter budget:`);
+				drawMarkdown($t.openrouterReason ?? '');
+			}, () => A('div flex-basis:100% display:flex flex-wrap:wrap gap:$2', () => {
+				S.button({ content: `Raise the budget to $${budget}`, attrs: '.small', click: () => void cmd('grantOpenRouter', { pid, tid, budget }) });
+				S.button({ content: 'Reject', attrs: '.small .neutral', click: () => void cmd('rejectOpenRouter', { pid, tid }) });
+			}));
 		});
-		A(() => { if ($t.openrouterAsk) openRouterDialog(pid, tid, $t); });
 		A(() => { if ($t.suggestion) drawSuggestion(pid, tid, $t.suggestion); });
 		// An ask for a human (see daemon/ask.go), its buttons answering it.
 		A(() => {
@@ -795,38 +803,6 @@ function drawJobBar(pid: string, $t: any): void {
 			S.button({ content: 'Deploy', icon: rocket, attrs: '.small', disabled: $t.phase === 'merging', click: () => void deployProject(pid) });
 		});
 	});
-}
-
-// The tasks that have the dialog below on screen, so it is not stacked twice.
-const asking = new Set<string>();
-
-/**
- * An agent's request for OpenRouter spending that its task's OpenRouter budget
- * has no room for: raise the budget to make room, prefilled with what that
- * takes, or turn the request down. The agent waits for the answer.
- */
-function openRouterDialog(pid: string, tid: string, $t: any): void {
-	const key = `${pid}/${tid}`;
-	if (asking.has(key)) return;
-	asking.add(key);
-	const { openrouterAsk: ask, openrouterGranted: granted = 0, openrouterBudget: budget = 0 } = A.peek(() => ({ ...$t }));
-	const $form = A.proxy({ budget: String(Math.round((granted + ask) * 100) / 100) });
-	void S.dialog({ header: 'OpenRouter request', attrs: 'w:32rem', content: close => {
-		// Answered, here or elsewhere: nothing is left to decide.
-		A(() => { if (!$t.openrouterAsk) close(); });
-		S.form({
-			submit: async () => { if (await cmd('grantOpenRouter', { pid, tid, budget: $form.budget })) close(); },
-			content: () => {
-				A('p m:0 text=', `The agent asks for its OpenRouter API key’s limit to be raised by $${ask}. This task’s OpenRouter budget is `
-					+ `$${budget}, of which $${granted.toFixed(2)} has been handed out already, so the OpenRouter budget would need to be raised to grant it.`);
-				S.textline({ label: 'OpenRouter budget limit (USD)', type: 'number', inputAttrs: 'step=0.01', bind: A.ref($form, 'budget') });
-			},
-			actions: () => {
-				S.button({ content: 'Reject request', attrs: '.neutral', click: () => { void cmd('rejectOpenRouter', { pid, tid }); close(); } });
-				S.button({ content: 'Change OpenRouter budget', icon: check, type: 'submit' });
-			},
-		});
-	}}).then(() => asking.delete(key));
 }
 
 /**

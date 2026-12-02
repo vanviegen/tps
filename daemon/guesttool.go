@@ -81,13 +81,15 @@ test suites, builds.
 
 Other commands:
 
-  openrouter <usd>         Print the task's OpenRouter key, the same one each
+  openrouter <usd> <reason>
+                           Print the task's OpenRouter key, the same one each
                            time, for models you lack (audio, video) or a
                            system under test that calls an LLM API; its limit
                            is raised where it has less than that many USD left
-                           to spend. A raise beyond the task's OpenRouter
-                           budget waits for the user, half an hour at most; one
-                           they have not answered by then exits 124.
+                           to spend. The reason says what the spending is for:
+                           a raise beyond the task's OpenRouter budget shows it
+                           to the user and waits for them, half an hour at
+                           most; one they have not answered by then exits 124.
 
   settings                 Print the project's settings as JSON: name, color,
                            mounts (the host's files its containers get: path,
