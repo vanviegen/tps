@@ -49,7 +49,10 @@
   was given rather than taking its source's; the tooltip over a task's title
   no longer repeats a title cut from its description; a task being merged or
   closed is no longer handed to you for a moment on its way; a container that
-  sat idle is not shut down under an agent just sent in.
+  sat idle is not shut down under an agent just sent in; a restart of TPS (to
+  update it, say) waits for what is made of the agent's turn that just ended
+  — its save point, its summary, the review — instead of cutting that off
+  and reporting the agent interrupted.
 
 ## 0.6.0
 

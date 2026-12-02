@@ -140,3 +140,29 @@ func TestRegistryRecovered(t *testing.T) {
 	}
 	m.quitIfConfigReplaced()
 }
+
+// What TPS makes of a turn is part of it: from claude reporting the turn over
+// until that is acted on, the daemon counts as working, so a restart waiting
+// for nothing to run does not cut it off.
+func TestTurnEndCountsAsWork(t *testing.T) {
+	m := testManager()
+	p := newProject(m, "project", &ProjectInfo{Dir: "/tmp/project", Tasks: map[string]*TaskInfo{"1": {Phase: PhaseAgent}}})
+	task := newTask(p, "1", p.info.Tasks["1"])
+	p.tasks["1"] = task
+	m.projects[p.pid] = p
+	held := false
+	s := &Session{pending: map[string]*ChatEntry{}, opts: SessionOpts{
+		OnEntry:   func(*ChatEntry) {},
+		OnTurnEnd: func(TurnEnd) { held = !task.session.TurnActive() && m.anyWorking() },
+		Hold:      m.work,
+	}}
+	task.session = s
+	s.turnActive.Store(true)
+	s.onEvent(&event{Type: "result"})
+	if !held {
+		t.Error("a turn being acted on should count as work, the turn itself over")
+	}
+	if m.anyWorking() {
+		t.Error("once acted on, the turn should hold nothing up")
+	}
+}

@@ -158,7 +158,7 @@ func (m *Manager) quitIfConfigReplaced() {
 // nothing is running that the exit would cut short. A task waiting out a usage
 // limit is not that: the wait is on disk and picked up again.
 func (m *Manager) stop(why string) {
-	if m.busy.Load() != 0 || m.anyWorking() || !m.quitting.CompareAndSwap(false, true) {
+	if m.anyWorking() || !m.quitting.CompareAndSwap(false, true) {
 		return
 	}
 	logf("%s: stopping", why)
@@ -179,7 +179,7 @@ func (m *Manager) scheduleRestart() {
 	m.hub.Set([]string{"restarting"}, true)
 	go func() {
 		for range time.Tick(2 * time.Second) {
-			if m.busy.Load() == 0 && !m.anyWorking() {
+			if !m.anyWorking() {
 				logf("restarting now that nothing is running")
 				m.exit(0)
 			}
@@ -899,6 +899,12 @@ func (m *Manager) Shutdown() {
 	wg.Wait()
 }
 
+// anyWorking: an agent's turn is under way, or work a restart must not cut
+// short (see work) — what TPS makes of a turn that ended among it. Whatever
+// hands a turn on to such work, or such work on to a turn, takes the one
+// before letting go of the other, and lets go of a hold only after taking
+// this lock (see Session.onEvent, send): so read under the lock, the turns
+// first, nothing is ever caught in between.
 func (m *Manager) anyWorking() bool {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -907,7 +913,7 @@ func (m *Manager) anyWorking() bool {
 			return true
 		}
 	}
-	return false
+	return m.busy.Load() != 0
 }
 
 // anyAwake: work the machine must not suspend under. A task waiting out a

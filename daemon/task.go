@@ -1293,7 +1293,11 @@ func (t *Task) send(text, id string) {
 	old := t.session
 	restart := old != nil && (t.sessionReview != review || (!old.TurnActive() && t.sessionStaleL()))
 	t.unlock()
+	// Until the agent has the message, the daemon is not to exit: the turn it
+	// sets off does not count as under way yet (see Manager.anyWorking).
+	done := t.p.m.work()
 	go func() {
+		defer done()
 		if restart {
 			t.stopSession(old)
 		}
@@ -3002,7 +3006,14 @@ func (t *Task) startSession() (*Session, error) {
 			t.pubL("working", true)
 			t.unlock()
 		},
-		OnTurnEnd: func(end TurnEnd) { go t.onTurnEnd(end) },
+		OnTurnEnd: func(end TurnEnd) {
+			done := t.p.m.work()
+			go func() {
+				defer done()
+				t.onTurnEnd(end)
+			}()
+		},
+		Hold: t.p.m.work,
 		OnQueued: func(ids []string) {
 			t.lock()
 			t.pubL("steering", ids)

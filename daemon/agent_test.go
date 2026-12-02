@@ -15,6 +15,9 @@ import (
 	"github.com/vanviegen/tps/hub"
 )
 
+// noHold is a Session's Hold where there is no daemon to hold up.
+func noHold() func() { return func() {} }
+
 // One claude turn, from tool call to result, condensed into chat entries.
 func TestSessionEvents(t *testing.T) {
 	var entries []*ChatEntry
@@ -24,6 +27,7 @@ func TestSessionEvents(t *testing.T) {
 		OnEntry:   func(e *ChatEntry) { entries = append(entries, e) },
 		OnUpdate:  func(e *ChatEntry) { updates = append(updates, e) },
 		OnTurnEnd: func(e TurnEnd) { ends = append(ends, e) },
+		Hold:      noHold,
 		OnExit:    func(int, string) {},
 	}}
 	feed := func(line string) {
@@ -93,7 +97,7 @@ func TestResumedCost(t *testing.T) {
 
 	var ends []TurnEnd
 	s := &Session{pending: map[string]*ChatEntry{}, costReported: resumed, opts: SessionOpts{
-		OnEntry: func(*ChatEntry) {}, OnTurnEnd: func(e TurnEnd) { ends = append(ends, e) },
+		OnEntry: func(*ChatEntry) {}, OnTurnEnd: func(e TurnEnd) { ends = append(ends, e) }, Hold: noHold,
 	}}
 	for _, line := range []string{`{"type":"result","total_cost_usd":2.75}`, `{"type":"result","total_cost_usd":3}`} {
 		var ev event
@@ -169,6 +173,7 @@ func TestLimitLine(t *testing.T) {
 		OnEntry:   func(*ChatEntry) {},
 		OnUpdate:  func(*ChatEntry) {},
 		OnTurnEnd: func(e TurnEnd) { end = e },
+		Hold:      noHold,
 		OnExit:    func(int, string) {},
 	}}
 	feed := func(line string) {
@@ -273,6 +278,7 @@ func TestAuthGone(t *testing.T) {
 		OnEntry:   func(*ChatEntry) {},
 		OnUpdate:  func(*ChatEntry) {},
 		OnTurnEnd: func(e TurnEnd) { end = e },
+		Hold:      noHold,
 		OnExit:    func(int, string) {},
 	}}
 	feed := func(line string) {
@@ -336,6 +342,7 @@ func TestCompaction(t *testing.T) {
 		OnEntry:   func(e *ChatEntry) { entries = append(entries, e) },
 		OnUpdate:  func(*ChatEntry) {},
 		OnTurnEnd: func(e TurnEnd) { ends = append(ends, e) },
+		Hold:      noHold,
 		OnExit:    func(int, string) {},
 	}}
 	feed := func(line string) {
@@ -485,6 +492,7 @@ func TestStopDropsNextTurn(t *testing.T) {
 		OnEntry:     func(e *ChatEntry) { said = append(said, e.K+":"+e.Text) },
 		OnTurnStart: func() { said = append(said, "start") },
 		OnTurnEnd:   func(TurnEnd) {},
+		Hold:        noHold,
 		OnExit:      func(int, string) {},
 	}}
 	s.turnActive.Store(true)

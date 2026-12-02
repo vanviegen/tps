@@ -380,6 +380,8 @@ func (s *Session) onEvent(ev *event) {
 			s.opts.OnEntry(e)
 		}
 	case "result":
+		release := s.opts.Hold()
+		defer release()
 		s.turnActive.Store(false)
 		// A turn that went fine carries the agent's own last words here, which
 		// may well be about logins: only a failed one is read for the reason.

@@ -90,9 +90,13 @@ type SessionOpts struct {
 	// starts as a turn of its own the moment the compaction ends — which is
 	// what this hears of, the send having been long ago.
 	OnTurnStart func()
-	OnTurnEnd   func(end TurnEnd)  // a turn ended: cost, and the message the agent ended on
-	OnQueued    func(ids []string) // the user's messages waiting for the agent to take them in changed (see Send)
-	OnExit      func(code int, errTail string)
+	OnTurnEnd   func(end TurnEnd) // a turn ended: cost, and the message the agent ended on
+	// Hold keeps the daemon from exiting until what it returns is called (see
+	// Manager.work): taken before a turn stops counting as under way, and let
+	// go of once OnTurnEnd has taken a hold of its own on what it makes of it.
+	Hold     func() (release func())
+	OnQueued func(ids []string) // the user's messages waiting for the agent to take them in changed (see Send)
+	OnExit   func(code int, errTail string)
 }
 
 // Session is a task's conversation with a running agent: a podman exec into
