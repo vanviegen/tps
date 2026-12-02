@@ -4,7 +4,7 @@ import * as S from 'staffa';
 import { chevronsDown, funnel, gitCommitHorizontal, gitCommitVertical, plus, rocket, x } from 'staffa/icons.js';
 import { $state } from './conn.ts';
 import { deployProject, moveTask, taskMenuItems } from './task.ts';
-import { branchOf, busyAttrs, canMerge, cmd, COLUMNS, contextSlices, costText, drawContextRing, drawContextTip, drawLineCounts, drawLiveLink, drawTaskIcon, ELLIPSIS, isJob, isSchedule, keepsWork, mergeText, pathTo, phaseOrder, PHASE_ICONS, PHASE_LABELS, projectColor, requested, runText, scheduleText, taskActivity, taskTitle, waits, waitsForHuman, type Phase } from './util.ts';
+import { askOf, branchOf, busyAttrs, canMerge, cmd, COLUMNS, contextSlices, costText, drawContextRing, drawContextTip, drawLineCounts, drawLiveLink, drawTaskIcon, ELLIPSIS, isJob, isSchedule, keepsWork, mergeText, pathTo, phaseOrder, PHASE_ICONS, PHASE_LABELS, projectColor, requested, runText, scheduleText, taskActivity, taskTitle, waits, waitsForHuman, type Phase } from './util.ts';
 
 /**
  * A board: a box per column, a card dropped anywhere in a box's body. It holds
@@ -430,8 +430,7 @@ function drawCard(pid: string, tid: string, $t: any, deploy?: DeployTo): void {
 				A(() => {
 					if (isSchedule($t)) A('small fg:$s-muted text=', scheduleText($t));
 					else if (waits($t)) A('small text=', taskActivity(pid, $t).text);
-					else if ($t.openrouterAsk) A('small fg:$s-warning #⚠ Asks for OpenRouter budget');
-					else if ($t.suggestion) A('small fg:$s-warning #⚠ Suggests project settings');
+					else if (askOf($t)) A('small fg:$s-warning text=', `⚠ ${askOf($t)}`);
 					else if (waitsForHuman($t) && $t.review) A('small fg:$s-warning #⚠ Review feedback to weigh');
 					else if ($t.phase === 'merging') A('small fg:$s-muted text=', mergeText($t));
 					else if (waitsForHuman($t) && $t.behind) A('small fg:$s-muted text=', `↓ ${$t.behind} behind ${branchOf(pid)}`);

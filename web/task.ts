@@ -768,7 +768,7 @@ function drawSuggestion(pid: string, tid: string, suggestion: any): void {
 		...(s.seeds ?? []).map((path: string) => `Seed: ${path}`),
 		...Object.entries(s.defaults ?? {}).map(([key, v]) => `Default ${key}: ${v ?? 'none'}`),
 	];
-	drawStrip('warning', '**The agent suggests a change to the project settings**', () => {
+	drawStrip('primary', '**The agent suggests a change to the project settings**', () => {
 		A(() => {
 			// What the suggestion replaces is the project's settings of the same kinds, as they are now.
 			const $p = $state.projects[pid] ?? {};

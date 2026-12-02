@@ -61,6 +61,17 @@ export function requested($t: any): boolean {
 	return !!$t.requested && $t.phase === 'plan';
 }
 
+/**
+ * What the agent waits on the user for mid-turn, whatever the phase says, in a
+ * few words: an ask (see daemon/ask.go), OpenRouter spending beyond the task's
+ * budget (daemon/openrouter.go) or project settings (daemon/settings.go).
+ */
+export function askOf($t: any): string | undefined {
+	if ($t.ask) return 'Asks you to have a look';
+	if ($t.openrouterAsk) return 'Asks for OpenRouter budget';
+	if ($t.suggestion) return 'Suggests project settings';
+}
+
 /** Whether the task is waiting for a human: the Human phase, or that with the task muted. */
 export function waitsForHuman($t: any): boolean {
 	return $t.phase === 'human' || $t.phase === 'muted';

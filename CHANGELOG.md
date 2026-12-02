@@ -13,8 +13,10 @@
   task lights up in the sidebar for as long as the ask is open. Writing in
   the chat instead dismisses it, and the agent gets the message.
 - An agent's request for OpenRouter spending beyond the task's budget is
-  shown the same way, in place of a dialog, and lights the task up in the
-  sidebar too; `openrouter` takes a reason, which the request shows.
+  shown the same way, in place of a dialog; `openrouter` takes a reason,
+  which the request shows. These, an agent's suggested project settings and
+  its asks all light the task up in the sidebar, say so on its card, and
+  are announced by the task's notifications.
 - A message sent while the agent works is marked as steering, and waits
   until the agent is done with the tool call it is in; "Send now" cuts that
   call short so the agent reads it at once.

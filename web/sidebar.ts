@@ -7,7 +7,7 @@ import { $state } from './conn.ts';
 import { addHostDialog, hostInk, hostMenuItems, hostOrder, hostState } from './hosts.ts';
 import { closeBase, projectMenuItems, projectSortKey, reorderProjects } from './projects.ts';
 import { taskMenuItems } from './task.ts';
-import { drawBadge, drawTaskIcon, hostName, hostPath, pathTo, phaseOrder, projectColor, requested, selection, taskTip, taskTitle } from './util.ts';
+import { askOf, drawBadge, drawTaskIcon, hostName, hostPath, pathTo, phaseOrder, projectColor, requested, selection, taskTip, taskTitle } from './util.ts';
 
 /**
  * The sidebar: the way around the dashboard, and the list of what is open.
@@ -254,7 +254,7 @@ function markCurrent(pid: string, tid?: string): void {
 function isOpen(pid: string, tid: string, $t: any): boolean {
 	const { pid: shown, tid: shownTid } = selection();
 	if (shown === pid && shownTid === tid) return true;
-	if (requested($t) || $t.ask || $t.openrouterAsk) return true;
+	if (requested($t) || askOf($t)) return true;
 	if ($t.phase === 'muted') return false;
 	return $t.phase === 'human' || $t.phase === 'agent' || $t.phase === 'review' || $t.phase === 'merging';
 }
@@ -263,7 +263,7 @@ function drawTask(pid: string, tid: string, $t: any): void {
 	A('a.tps-row.tps-task', 'href=', pathTo(pid, tid), () => {
 		S.addContextMenu({ link: pathTo(pid, tid), get items(): S.MenuEntry[] { return taskMenuItems(pid, tid, $t); } });
 		// Yours to act on: it waits for you, asks you something, or it is a plan you have yet to start.
-		A(() => A('.tps-yours=', $t.phase === 'human' || $t.phase === 'plan' || !!$t.ask || !!$t.openrouterAsk));
+		A(() => A('.tps-yours=', $t.phase === 'human' || $t.phase === 'plan' || !!askOf($t)));
 		markCurrent(pid, tid);
 		A(() => {
 			// Collapsed, the row is the title and nothing else: the icon's width is
@@ -281,11 +281,12 @@ function drawTask(pid: string, tid: string, $t: any): void {
 			drawTaskIcon(pid, $t, { busy: false, color: 'var(--tps-color)' });
 		});
 		A('span.tps-clip', () => A('text=', taskTitle($t)));
-		// An ask for a human (see daemon/ask.go), or for OpenRouter budget, glows at the row's end while it is open.
+		// What the agent waits on the user for glows at the row's end while it is open.
 		A(() => {
-			if (!$t.ask && !$t.openrouterAsk) return;
+			const ask = askOf($t);
+			if (!ask) return;
 			A('span display:inline-flex flex-shrink:0 fg:$s-warning filter: drop-shadow(0 0 3px currentColor);', () => {
-				S.addTooltip({ tip: $t.ask ? 'Asks you to have a look' : 'Asks for OpenRouter budget', placement: 'right' });
+				S.addTooltip({ tip: ask, placement: 'right' });
 				bellRing({ size: '1em' });
 			});
 		});
