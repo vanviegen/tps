@@ -1553,7 +1553,7 @@ func (t *Task) commitMessage() string {
 // read is one account of what came of it all, which the reviewer read too.
 // Like the commit message it is in the task's steps and never lands (see
 // landingTree).
-const summaryFile = ".tps-summary"
+const summaryFile = ".tps-summary.md"
 
 // deliverSummary shows the user what the file says, as a message of the
 // agent's, and removes it: one that is there is one the user has not read,
