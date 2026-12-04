@@ -57,7 +57,9 @@
   sat idle is not shut down under an agent just sent in; a restart of TPS (to
   update it, say) waits for what is made of the agent's turn that just ended
   — its save point, its summary, the review — instead of cutting that off
-  and reporting the agent interrupted.
+  and reporting the agent interrupted; a message to a task being merged
+  (answering an ask of its test, say) hands it back to the agent, taking it
+  out of the merge queue rather than holding up the merges behind it.
 
 ## 0.6.0
 

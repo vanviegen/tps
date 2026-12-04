@@ -152,3 +152,24 @@ func TestMergeWaitsForTheCheckout(t *testing.T) {
 		t.Errorf("phase %s, a.txt %q", task.info.Phase, got)
 	}
 }
+
+// A message to a task being merged hands it back to its agent: it leaves the
+// queue, and the task behind it starts merging.
+func TestMessageTakesTaskOutOfQueue(t *testing.T) {
+	task, _ := markTask(t)
+	p := task.p
+	next := newTask(p, "2", &TaskInfo{Phase: PhaseMerging})
+	p.tasks[next.tid] = next
+	task.info.Phase = PhaseMerging
+	task.merging, next.merging = true, true // under way already: nothing starts
+	p.info.Queue = []string{"1", "2"}
+	if err := task.SendChat("one more thing"); err != nil {
+		t.Fatal(err)
+	}
+	task.lock()
+	phase, queue := task.info.Phase, slices.Clone(p.info.Queue)
+	task.unlock()
+	if phase != PhaseAgent || !slices.Equal(queue, []string{"2"}) {
+		t.Errorf("phase %s, queue %v", phase, queue)
+	}
+}

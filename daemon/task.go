@@ -1191,7 +1191,13 @@ func (t *Task) SendChat(text string) error {
 	}
 	// A review is a second opinion, and the user's own word outranks it: the
 	// task is the agent's again, so the kick below swaps the reviewer out for it.
-	if t.info.Phase == PhaseReview {
+	// A merge, too: the work the user still has a word on is not ready, so it
+	// leaves the queue (its test stopped) rather than hold up the merges behind.
+	switch {
+	case t.info.Phase == PhaseReview:
+		t.setPhaseL(PhaseAgent)
+	case t.info.Phase == PhaseMerging && !t.job(): // a job's merge is its running (see jobs.go)
+		t.note("Taken out of the merge queue: the agent has your message")
 		t.setPhaseL(PhaseAgent)
 	}
 	t.unlock()
