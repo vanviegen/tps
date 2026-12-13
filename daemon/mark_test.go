@@ -95,6 +95,11 @@ func TestMarkCommits(t *testing.T) {
 	if dirty, _ := task.dirtyTree(task.repoDir()); dirty {
 		t.Error("the tree is still dirty after the point was taken")
 	}
+	write(t, filepath.Join(task.repoDir(), summaryFile), "what I did\n")
+	if dirty, _ := task.dirtyTree(task.repoDir()); dirty {
+		t.Error("a summary alone makes the tree dirty")
+	}
+	os.Remove(filepath.Join(task.repoDir(), summaryFile))
 	if gitRun(t, task.repoDir(), "rev-parse", "HEAD") != gitRun(t, origin, "rev-parse", "HEAD") {
 		t.Error("HEAD left the base")
 	}

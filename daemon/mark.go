@@ -157,14 +157,16 @@ func writeTree(repo string) (string, error) {
 	return stagedGit(repo, []string{"write-tree"})
 }
 
-// dirtyTree: the working tree has something the last step does not hold.
+// dirtyTree: the working tree has something the last step does not hold. The
+// agent's account of the work is not the work (see summaryFile): a turn that
+// only brought that up to date changed nothing to read over again.
 func (t *Task) dirtyTree(repo string) (bool, error) {
 	tree, err := writeTree(repo)
 	if err != nil {
 		return false, err
 	}
 	last, err := lastStep(repo)
-	return !gitOK(repo, "diff", "--quiet", last, tree), err
+	return !gitOK(repo, "diff", "--quiet", last, tree, "--", ".", ":!"+summaryFile), err
 }
 
 // step records the working tree on stepsBranch — as a commit of its own if it
