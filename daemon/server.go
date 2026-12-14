@@ -48,6 +48,9 @@ func Serve(buildID string) error {
 	// starts a review, being written afresh for each one).
 	h := hub.New(map[string]any{"projects": map[string]any{}, "models": FallbackModels, "modelsError": "asking claude…",
 		"build": buildID, "protocol": hub.Protocol, "home": home(), "agentPrompt": systemPrompt})
+	if err := usePrivatePastaAddress(); err != nil {
+		return err
+	}
 	m := NewManager(h, exit)
 	h.Cmds = m.Cmds()
 	if err := m.Start(); err != nil {

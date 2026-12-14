@@ -524,6 +524,24 @@ func checkNetworkDNS() error {
 
 var networkDNSFound atomic.Bool
 
+// usePrivatePastaAddress has every podman the daemon runs (the API service
+// it starts included) give the rootless network namespace, through which
+// all rootless bridge networks reach the outside, an address of its own.
+// pasta copies the host's address into it by default, which makes the host's
+// IP local to that namespace: a container connecting to it there finds
+// nothing listening, rather than the host. 169.254.0.0/24 is reserved and
+// assigned to no one, so the address shadows nothing a container might want
+// to reach. The namespace is made by whichever podman needs it first and
+// lives until its last container stops, so one already up keeps the host's
+// address till then.
+func usePrivatePastaAddress() error {
+	conf := filepath.Join(DataDir(), "containers.conf")
+	if err := os.WriteFile(conf, []byte("[network]\npasta_options = [\"-a\", \"169.254.0.2\", \"-n\", \"30\", \"-g\", \"169.254.0.1\"]\n"), 0o644); err != nil {
+		return err
+	}
+	return os.Setenv("CONTAINERS_CONF_OVERRIDE", conf)
+}
+
 // nameTaken reports whether podman refused to start the container because
 // another one has its name.
 func nameTaken(err error) bool {

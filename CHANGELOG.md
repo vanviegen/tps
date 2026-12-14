@@ -49,6 +49,8 @@
   task building the same name (every checkout being `/work`, compose's
   `work-app`, say) no longer replaces them, and they go when the task is
   deleted. Pulled images are still shared. `docker load` is refused.
+- Containers reach services on the host's own IP address, which pasta used
+  to keep inside podman's network.
 - Fixes: the seconds beside "Thinking" and the like count from when
   that began, not from when the task was opened; a fork keeps the title it
   was given rather than taking its source's; the tooltip over a task's title
