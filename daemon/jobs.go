@@ -2,6 +2,7 @@ package daemon
 
 import (
 	"cmp"
+	"errors"
 	"fmt"
 	"time"
 )
@@ -15,8 +16,9 @@ import (
 // runs, so the dashboard leaves out what tasks of the user's are for, and so
 // do the commands (see Cmds). It is made the first time it is needed, sits in
 // Done while it has nothing to do, in Merge while it runs, and with the human
-// when it failed. A deploy the daemon went down during is the user's to ask
-// for again (see init).
+// when it failed, until it runs again or the user dismisses the failure (see
+// Dismiss). A deploy the daemon went down during is the user's to ask for
+// again (see init).
 
 const deployTid = "deploy"
 
@@ -38,6 +40,18 @@ func (p *Project) jobTask(tid string) *Task {
 	p.m.saveL()
 	t.publishL()
 	return t
+}
+
+// Dismiss puts a failed job back where it sits with nothing to do: the user
+// has seen the failure, and leaves it at that.
+func (t *Task) Dismiss() error {
+	t.lock()
+	defer t.unlock()
+	if !t.job() || t.info.Phase != PhaseHuman {
+		return errors.New("Only a failed job can be dismissed")
+	}
+	t.setPhaseL(PhaseMerged)
+	return nil
 }
 
 // declarations is what Containerfile.dev declares for this task: its services

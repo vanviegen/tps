@@ -1135,6 +1135,7 @@ func (m *Manager) Cmds() map[string]hub.CmdHandler {
 		"stopService":    withAnyTask(func(t *Task, r ref, partial map[string]any) (any, error) { return nil, t.StopService(r.Name) }),
 		"restartService": withAnyTask(func(t *Task, r ref, partial map[string]any) (any, error) { return nil, t.RestartService(r.Name) }),
 		"reloadTask":     withAnyTask(func(t *Task, r ref, partial map[string]any) (any, error) { return nil, t.Reload() }),
+		"dismissJob":     withAnyTask(func(t *Task, r ref, partial map[string]any) (any, error) { return nil, t.Dismiss() }),
 		"openInCode":     withAnyTask(func(t *Task, r ref, partial map[string]any) (any, error) { return nil, t.OpenInCode(r.Path) }),
 		"deploy":         withProject(func(p *Project, r ref, partial map[string]any) (any, error) { return nil, p.Deploy(r.Commit) }),
 		// Reverting and forking are one command: both put a save point's state

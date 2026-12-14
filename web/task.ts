@@ -52,12 +52,16 @@ function phaseItems(pid: string, tid: string, $t: any): S.MenuEntry[] {
  * waits for this one, what is for the human at the wheel, its settings, and
  * throwing it away; below those its services and its forwarded ports. A
  * scheduled task goes nowhere, and has nothing to wait for. A job is TPS's to
- * move (see isJob): what is left to do with it is look at what runs in it.
+ * move (see isJob): what is left to do with it is look at what runs in it, and
+ * dismiss its failure.
  */
 export function taskMenuItems(pid: string, tid: string, $t: any): S.MenuEntry[] {
 	const rebuild: S.MenuEntry = { label: 'Rebuild the container', icon: refreshCw, click: () => void cmd('reloadTask', { pid, tid }) };
 	const items: S.MenuEntry[] = [];
-	if (isJob($t)) items.push(rebuild);
+	if (isJob($t)) {
+		if ($t.phase === 'human') items.push({ label: 'Dismiss the failure', icon: check, click: () => void cmd('dismissJob', { pid, tid }) });
+		items.push(rebuild);
+	}
 	else {
 		if (!isSchedule($t)) {
 			items.push(...phaseItems(pid, tid, $t), ...mergeItems(pid, tid, $t), { separator: true },

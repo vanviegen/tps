@@ -45,6 +45,8 @@
 - Forwarded ports no longer open in VS Code: the buttons above the chat open
   them in a browser tab.
 - Task names in the sidebar show in full in a tooltip.
+- A failed deploy can be dismissed from the Deploy task's menu, taking it out
+  of the sidebar without deploying again.
 - Images a task builds or tags through its docker socket are its own: another
   task building the same name (every checkout being `/work`, compose's
   `work-app`, say) no longer replaces them, and they go when the task is

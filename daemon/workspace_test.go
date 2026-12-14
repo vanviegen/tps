@@ -1042,3 +1042,23 @@ func TestStatusDone(t *testing.T) {
 		}
 	}
 }
+
+// A failed deploy stays with the human until the user dismisses it, which
+// nothing else can be.
+func TestDismissJob(t *testing.T) {
+	task, _ := testTask(t)
+	p := task.p
+	p.info.Tasks = map[string]*TaskInfo{task.tid: task.info}
+	task.info.Phase = PhaseHuman
+	if task.Dismiss() == nil {
+		t.Error("a task of the user's was dismissed")
+	}
+	jt := p.jobTask(deployTid)
+	if jt.Dismiss() == nil {
+		t.Error("a job that did not fail was dismissed")
+	}
+	jt.setJobPhase(PhaseHuman)
+	if err := jt.Dismiss(); err != nil || jt.info.Phase != PhaseMerged {
+		t.Errorf("dismissing the failure: %v, phase %s", err, jt.info.Phase)
+	}
+}
