@@ -46,7 +46,9 @@ type orAnswer struct {
 func (m *Manager) setOpenRouterKey(key string) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
-	m.orKey = strings.TrimSpace(key)
+	if key = strings.TrimSpace(key); key != m.orKey {
+		m.orKey, m.dictKey = key, "" // that key is of the account the old one manages
+	}
 	m.saveL()
 	m.hub.Set([]string{"openrouter"}, m.orKey != "")
 }
@@ -75,7 +77,7 @@ func openRouterKey(mgmtKey, hash, name string, limit float64) (key, keyHash stri
 			Hash string `json:"hash"`
 		} `json:"data"`
 	}
-	if err := openRouterKeys(mgmtKey, method, path, fields, &out); err != nil {
+	if err := openRouterAPI(mgmtKey, method, "/keys"+path, fields, &out); err != nil {
 		return "", "", err
 	}
 	if hash == "" && (out.Key == "" || out.Data.Hash == "") {
@@ -91,21 +93,20 @@ func openRouterLeft(mgmtKey, hash string) (float64, error) {
 			Left float64 `json:"limit_remaining"`
 		} `json:"data"`
 	}
-	err := openRouterKeys(mgmtKey, "GET", "/"+hash, nil, &out)
+	err := openRouterAPI(mgmtKey, "GET", "/keys/"+hash, nil, &out)
 	return out.Data.Left, err
 }
 
-// openRouterKeys calls OpenRouter's key management API at path, under
-// /api/v1/keys, with fields as the body unless nil, and decodes the answer
-// into out.
-func openRouterKeys(mgmtKey, method, path string, fields map[string]any, out any) error {
+// openRouterAPI calls OpenRouter's API at path, under /api/v1, with key, with
+// fields as the body unless nil, and decodes the answer into out.
+func openRouterAPI(key, method, path string, fields map[string]any, out any) error {
 	var body io.Reader
 	if fields != nil {
 		data, _ := json.Marshal(fields)
 		body = bytes.NewReader(data)
 	}
-	req, _ := http.NewRequest(method, "https://openrouter.ai/api/v1/keys"+path, body)
-	req.Header.Set("Authorization", "Bearer "+mgmtKey)
+	req, _ := http.NewRequest(method, "https://openrouter.ai/api/v1"+path, body)
+	req.Header.Set("Authorization", "Bearer "+key)
 	req.Header.Set("Content-Type", "application/json")
 	resp, err := openRouterClient.Do(req)
 	if err != nil {

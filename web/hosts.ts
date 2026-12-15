@@ -184,7 +184,7 @@ function drawHostSettings(hid: string): void {
 				});
 				S.textline({
 					label: 'OpenRouter management key', type: 'password', placeholder: 'Paste one to set or replace it', bind: A.ref($form, 'key'),
-					help: 'From openrouter.ai/settings/management-keys. Agents on this host may then ask for OpenRouter API keys of their own, made with this one and limited to what they ask for, within the task’s OpenRouter budget.',
+					help: 'From openrouter.ai/settings/management-keys. Agents on this host may then ask for OpenRouter API keys of their own, made with this one and limited to what they ask for, within the task’s OpenRouter budget. It also makes the key the chat’s microphone dictates with.',
 				});
 			},
 			actions: () => A(() => {

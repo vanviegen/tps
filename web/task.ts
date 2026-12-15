@@ -4,6 +4,7 @@ import * as S from 'staffa';
 import { arrowDownToLine, check, circleSlash, circleStop, flaskConical, flaskConicalOff, folderGit2, gitMerge, menu, plus, refreshCw, rocket, scanEye, sendHorizontal, settings, trash2, user } from 'staffa/icons.js';
 import { acceptFiles, attachButton, drawRefs, removeRef, uploadFiles } from './attach.ts';
 import { bot } from './bot.ts';
+import { dictateButton } from './dictate.ts';
 import { drawChat, drawMarkdown } from './chat.ts';
 import { codeReady, drawCode } from './code.ts';
 import { $state, chatLog, watch } from './conn.ts';
@@ -896,12 +897,13 @@ function drawInputBar(pid: string, tid: string, $t: any): void {
 			placeholder: 'Message the agent…', inputAttrs: 'max-height:40dvh',
 			value: stored,
 			// The field's own bottom-right corner, beside the caret: the paperclip
-			// that attaches a file, and then send — stop instead while claude works
-			// and there is nothing to send. An inset sizes what it holds
-			// `.small`; sending is the one thing in the composer to aim at, so that
-			// button takes its size back.
+			// that attaches a file, the microphone to dictate with, and then send —
+			// stop instead while claude works and there is nothing to send. An
+			// inset sizes what it holds `.small`; sending is the one thing in the
+			// composer to aim at, so that button takes its size back.
 			suffix: () => {
 				attachButton(area, files => uploadFiles(pid, tid, files));
+				dictateButton(pid, area);
 				A(() => {
 					const size = 'w:2.2rem h:2.2rem font-size:1.1rem ';
 					if (!$text.value.trim() && $t.working) S.iconButton({ icon: circleStop, ariaLabel: 'Stop the agent', attrs: size + 'fg:$s-danger',

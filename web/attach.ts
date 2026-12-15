@@ -118,18 +118,18 @@ export function attachButton(area: () => HTMLTextAreaElement, take: Take): void 
 }
 
 async function putFiles(area: () => HTMLTextAreaElement, take: Take, files: File[]): Promise<void> {
-	for (const ref of await take(files)) insertRef(area(), ref);
+	for (const ref of await take(files)) insertText(area(), ref);
 }
 
-/** Put an attachment's path where the cursor is, kept apart from the words around it. */
-function insertRef(el: HTMLTextAreaElement, ref: string): void {
+/** Put an attachment's path, or dictated words, where the cursor is, kept apart from the words around it. */
+export function insertText(el: HTMLTextAreaElement, text: string): void {
 	const at = el.selectionStart ?? el.value.length;
 	const before = el.value.slice(0, at);
 	const after = el.value.slice(el.selectionEnd ?? at);
 	const lead = before && !/\s$/.test(before) ? ' ' : '';
 	const trail = /^\s/.test(after) ? '' : ' '; // also at the very end: what is typed next is a new word
-	el.value = before + lead + ref + trail + after;
-	const pos = before.length + lead.length + ref.length + trail.length;
+	el.value = before + lead + text + trail + after;
+	const pos = before.length + lead.length + text.length + trail.length;
 	el.setSelectionRange(pos, pos);
 	el.focus();
 	el.dispatchEvent(new Event('input')); // grow with it, and remember the draft
@@ -202,7 +202,7 @@ function preview(pid: string, tid: string, name: string): string {
 }
 
 // An attachment path where a word begins, which is how one is written into the
-// text (see insertRef): a path that merely ends in one, `web/uploads/index.ts`,
+// text (see insertText): a path that merely ends in one, `web/uploads/index.ts`,
 // is about the project rather than about an attachment.
 const refPattern = new RegExp(`(?<=^|\\s)${UPLOADS}/[A-Za-z0-9._-]+`, 'g');
 
@@ -235,7 +235,7 @@ function fileName(file: File): string {
 }
 
 /** Bytes as base64, in chunks small enough to pass as arguments. */
-function base64(buffer: ArrayBuffer): string {
+export function base64(buffer: ArrayBuffer): string {
 	const view = new Uint8Array(buffer);
 	let binary = '';
 	for (let i = 0; i < view.length; i += 0x8000) {

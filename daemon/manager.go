@@ -41,6 +41,8 @@ type Manager struct {
 	loginGone  atomic.Bool // claude's login here stopped being accepted (see loginExpired)
 	identity   Identity    // who the commits made here are by (see setIdentity)
 	orKey      string      // the OpenRouter management key agents' keys are made with (see openrouter.go)
+	dictKey    string      // the OpenRouter key made with it for dictating (see dictation.go)
+	dictMu     sync.Mutex  // one dictation key made at a time
 
 	savedMu sync.Mutex // serialises writing the registry file with reading it back (see quitIfConfigReplaced)
 	saved   []byte     // what the file held when this daemon last wrote or read it
@@ -244,7 +246,7 @@ func (m *Manager) Start() error {
 	if err != nil {
 		return err
 	}
-	m.identity, m.orKey = saved.Identity, saved.OpenRouterKey
+	m.identity, m.orKey, m.dictKey = saved.Identity, saved.OpenRouterKey, saved.DictationKey
 	m.usedAt = time.Now()
 	refreshGuestTool() // before any container this daemon adopts is used
 	for _, info := range saved.Projects {
@@ -284,7 +286,7 @@ func (m *Manager) saveL() {
 	for _, p := range m.sortedProjectsL() {
 		projects = append(projects, p.info)
 	}
-	data, err := json.MarshalIndent(registry{Projects: projects, Identity: m.identity, OpenRouterKey: m.orKey}, "", "\t")
+	data, err := json.MarshalIndent(registry{Projects: projects, Identity: m.identity, OpenRouterKey: m.orKey, DictationKey: m.dictKey}, "", "\t")
 	if err != nil {
 		return
 	}
@@ -323,6 +325,7 @@ type registry struct {
 	Projects      []*ProjectInfo `json:"projects"`
 	Identity      Identity       `json:"identity"`
 	OpenRouterKey string         `json:"openrouterKey,omitempty"`
+	DictationKey  string         `json:"dictationKey,omitempty"`
 }
 
 // backupFile holds the registry as it stood one save ago.
@@ -1138,6 +1141,12 @@ func (m *Manager) Cmds() map[string]hub.CmdHandler {
 		"dismissJob":     withAnyTask(func(t *Task, r ref, partial map[string]any) (any, error) { return nil, t.Dismiss() }),
 		"openInCode":     withAnyTask(func(t *Task, r ref, partial map[string]any) (any, error) { return nil, t.OpenInCode(r.Path) }),
 		"deploy":         withProject(func(p *Project, r ref, partial map[string]any) (any, error) { return nil, p.Deploy(r.Commit) }),
+		// Dictation, which any project's composer has (see dictation.go).
+		"transcribe": withProject(func(p *Project, r ref, partial map[string]any) (any, error) {
+			audio, _ := partial["audio"].(string)
+			format, _ := partial["format"].(string)
+			return m.Transcribe(audio, format)
+		}),
 		// Reverting and forking are one command: both put a save point's state
 		// somewhere, and only differ in where (see UsePoint). The reply names
 		// the task it landed in, so the dashboard can go there.
