@@ -589,10 +589,22 @@ func mountDirs(targets []string, home string) []string {
 	return dirs
 }
 
+// mountHost is where the host has a mount's path: a path in ~/ in the host
+// user's home, and a relative one in the project's checkout.
+func mountHost(path, checkout string) string {
+	if rest, ok := strings.CutPrefix(path, "~/"); ok {
+		return filepath.Join(home(), rest)
+	} else if !filepath.IsAbs(path) {
+		return filepath.Join(checkout, path)
+	}
+	return path
+}
+
 // volumes are mounts as host:container:ro|rw volumes for a container of this
-// image: each path where the host has it, and the same path in the container
-// — a path in the host user's home being one in the home of the container's,
-// and a relative one in the project's checkout one in the task's, at /work.
+// image: each path where the host has it (see mountHost), and the same path in
+// the container — a path in the host user's home being one in the home of the
+// container's, and a relative one in the project's checkout one in the task's,
+// at /work.
 func volumes(mounts []Mount, checkout, image string) ([]string, error) {
 	if len(mounts) == 0 {
 		return nil, nil
@@ -607,16 +619,13 @@ func volumes(mounts []Mount, checkout, image string) ([]string, error) {
 		if m.Write {
 			mode = "rw"
 		}
-		host, target := path, path
+		target := path
 		if rest, ok := strings.CutPrefix(path, "~/"); ok {
-			host, target = filepath.Join(home(), rest), filepath.Join(inside, rest)
+			target = filepath.Join(inside, rest)
 		} else if !filepath.IsAbs(path) {
-			host, target = filepath.Join(checkout, path), filepath.Join("/work", path)
+			target = filepath.Join("/work", path)
 		}
-		if !exists(host) {
-			return nil, fmt.Errorf("%s, named in the project's settings, does not exist", path)
-		}
-		vols = append(vols, host+":"+target+":"+mode)
+		vols = append(vols, mountHost(path, checkout)+":"+target+":"+mode)
 	}
 	return vols, nil
 }

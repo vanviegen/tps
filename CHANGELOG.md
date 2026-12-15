@@ -55,6 +55,7 @@
   deleted. Pulled images are still shared. `docker load` is refused.
 - Containers reach services on the host's own IP address, which pasta used
   to keep inside podman's network.
+- A host file the project's settings mount but the host lacks no longer stops the container from starting: it starts without it, and the chat and the agent are told.
 - Fixes: the seconds beside "Thinking" and the like count from when
   that began, not from when the task was opened; a fork keeps the title it
   was given rather than taking its source's; the tooltip over a task's title

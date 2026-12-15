@@ -440,3 +440,9 @@ as something to redo or to explain.`
 /work no longer holds all the work this conversation has been about. Do not put it back unless
 you are asked to. What you know about the task otherwise still holds.`
 }
+
+// missingMountsPrompt: host files the project's settings name are not there,
+// so the container started without them (see mountsL). The user reads it too.
+func missingMountsPrompt(paths []string) string {
+	return fmt.Sprintf(`The host does not have what the project's settings mount from it at %s, so the container started without it. Whatever relies on it will not find it; once it is created (or the settings changed), the next container started has it.`, strings.Join(paths, ", "))
+}

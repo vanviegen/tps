@@ -103,3 +103,19 @@ func TestSuggestSettings(t *testing.T) {
 		t.Errorf("a late rejection: named %q, told %v", info.Name, task.info.Pending)
 	}
 }
+
+// A mount the host lacks is left out of the container rather than stopping it
+// from starting; the deploy's own mounts are the deploy's alone.
+func TestMissingMounts(t *testing.T) {
+	task, origin := testTask(t)
+	if err := os.WriteFile(filepath.Join(origin, ".env"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	task.p.info.Mounts = []Mount{{Path: ".env", AllTasks: true}, {Path: "data/gone", AllTasks: true}, {Path: "deploy-only"}}
+	task.lock()
+	mounts, missing := task.mountsL()
+	task.unlock()
+	if len(mounts) != 1 || mounts[0].Path != ".env" || !reflect.DeepEqual(missing, []string{"data/gone"}) {
+		t.Errorf("mounted %v, missing %v", mounts, missing)
+	}
+}
