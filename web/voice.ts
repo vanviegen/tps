@@ -1,7 +1,7 @@
 import A from 'aberdeen';
 import * as S from 'staffa';
 import { base64 } from './attach.ts';
-import { $state, watch } from './conn.ts';
+import { $state, send, watch } from './conn.ts';
 import { cmd } from './util.ts';
 
 /**
@@ -20,11 +20,16 @@ import { cmd } from './util.ts';
  * is taken from there when it is spoken, never sooner. That is only while the
  * user is not talking and has nothing unsent: what comes in meanwhile chimes
  * (see ding), and waits. A reply replaces what of the one before was not
- * spoken yet, so the chief never says what is outdated first.
+ * spoken yet, so the chief never says what is outdated first. The host has
+ * OpenRouter voice it (see Speak in daemon/dictation.go), the part first in
+ * line while the one before it plays.
  *
  * Talking over it cuts it off; the chief is told what was heard of the part
  * (see chiefCut), unless what cut it off was no words at all, or the speaker's
  * own echo, which has it carry on where it was.
+ *
+ * A batch sent sounds a short step up (see sent), so that it is known to be
+ * on its way.
  *
  * A soft tick every few seconds says that the conversation is on, and that
  * the chief may speak up by itself: it gets to hear what happens in the
@@ -37,6 +42,14 @@ export const $drafts = A.proxy({} as Record<string, string>);
 
 /** Silence this long ends a stretch of speech. */
 const HANGOVER_MS = 900;
+/**
+ * A stretch no longer than GUESS_MAX_MS (an "engage", say) is sent to be
+ * transcribed after a pause of only GUESS_MS, and ends once its words are in,
+ * unless speech went on meanwhile: then they are dropped, and the longer
+ * stretch is sent once it pauses again.
+ */
+const GUESS_MS = 300;
+const GUESS_MAX_MS = 2500;
 /** What came just before the speech was heard to start, which holds its first sound. */
 const PREROLL_MS = 400;
 /** Speech this long is transcribed without waiting for a pause. */
@@ -45,6 +58,8 @@ const MAX_SEGMENT_MS = 30_000;
 const MIN_SPEECH_MS = 250;
 /** Loudness below this is never speech, however quiet the room. */
 const MIN_LEVEL = 0.01;
+/** How slowly the room's loudness follows it up: it gets about two thirds of the way in this time. */
+const FLOOR_RISE_MS = 3000;
 const TICK_MS = 3000;
 
 /** The voice conversation under way: the microphone and what listens to it. */
@@ -53,7 +68,6 @@ let session: { pid: string; close: () => void } | undefined;
 /** Start talking with the project's chief, ending any conversation with another. */
 export async function startVoice(pid: string): Promise<void> {
 	stopVoice();
-	speechSynthesis.speak(new SpeechSynthesisUtterance('')); // some browsers speak later only once a click has had them speak
 	try {
 		session = await listen(pid);
 		$voice.pid = pid;
@@ -80,9 +94,10 @@ A(() => {
 	// and chimes while they do not.
 	const known = new Set<string>();
 	A(() => {
-		const unsaid: { id: string }[] = $state.projects[pid]?.chief?.unsaid ?? [];
+		const unsaid: Part[] = $state.projects[pid]?.chief?.unsaid ?? [];
 		const fresh = unsaid.filter(part => !known.has(part.id));
 		for (const part of fresh) known.add(part.id);
+		if (unsaid[0] && ahead?.id !== unsaid[0].id) ahead = { id: unsaid[0].id, voice: voiceOf(pid, unsaid[0].text) };
 		if (!unsaid.length || $voice.speaking) return;
 		if ($voice.hearing || $voice.transcribing || ($drafts[pid] ?? '').trim()) {
 			if (fresh.length) ding();
@@ -130,14 +145,22 @@ async function listen(pid: string): Promise<{ pid: string; close: () => void }> 
 	const node = new AudioWorkletNode(audio, 'tps-frames', { numberOfOutputs: 0 });
 	source.connect(node);
 
-	// The room's loudness, followed down at once and up slowly, so that speech
-	// does not count as the room.
+	// The room's loudness, followed down at once and up over seconds, so that
+	// speech does not count as the room before it has been heard to start.
 	let floor = MIN_LEVEL / 3;
 	let before: Float32Array[] = []; // the frames before speech started, as far back as PREROLL_MS
 	let speech: Float32Array[] | undefined; // the stretch of speech being heard
 	let loud = 0; // ms of loud sound: in a row before speech starts, in all within it
 	let quiet = 0; // ms of quiet in a row, within speech
+	let guess: Promise<unknown> | undefined; // the words of the stretch so far, sent at a short pause (see GUESS_MS)
 	const frameMs = 1024 / rate * 1000;
+	const transcribe = (frames: Float32Array[]) => cmd('transcribe', { pid, audio: base64(wav(frames, rate)), format: 'wav' });
+	const end = (words: Promise<unknown>) => {
+		speech = guess = undefined;
+		loud = 0;
+		$voice.hearing = false;
+		heardIn(pid, words);
+	};
 	node.port.onmessage = ({ data }: MessageEvent<Float32Array>) => {
 		let sum = 0;
 		for (const x of data) sum += x * x;
@@ -147,7 +170,7 @@ async function listen(pid: string): Promise<{ pid: string; close: () => void }> 
 		const speaking = A.peek($voice, 'speaking');
 		const threshold = Math.max(MIN_LEVEL, floor * 3) * (speaking ? 2 : 1);
 		if (!speech) {
-			floor = level < floor ? level : floor + (level - floor) * 0.02;
+			floor = level < floor ? level : floor + (level - floor) * frameMs / FLOOR_RISE_MS;
 			before.push(data);
 			if (before.length * frameMs > PREROLL_MS) before.shift();
 			loud = level > threshold ? loud + frameMs : 0;
@@ -163,20 +186,22 @@ async function listen(pid: string): Promise<{ pid: string; close: () => void }> 
 		if (level > threshold * 0.6) {
 			quiet = 0;
 			loud += frameMs;
+			guess = undefined;
 		} else quiet += frameMs;
-		if (quiet < HANGOVER_MS && speech.length * frameMs < MAX_SEGMENT_MS) return;
-		const heard = speech;
 		const words = loud >= MIN_SPEECH_MS;
-		speech = undefined;
-		loud = 0;
-		$voice.hearing = false;
+		if (!guess && words && quiet >= GUESS_MS && speech.length * frameMs <= GUESS_MAX_MS) {
+			const mine = guess = transcribe(speech);
+			void mine.then(() => { if (guess === mine) end(mine); });
+		}
+		if (quiet < HANGOVER_MS && speech.length * frameMs < MAX_SEGMENT_MS) return;
 		// A cough or a door is no words, and whatever it cut off goes on.
-		heardIn(pid, words ? cmd('transcribe', { pid, audio: base64(wav(heard, rate)), format: 'wav' }) : Promise.resolve(''));
+		end(guess ?? (words ? transcribe(speech) : Promise.resolve('')));
 	};
 	return {
 		pid,
 		close: () => {
 			node.port.onmessage = null;
+			guess = undefined;
 			source.disconnect();
 			stream.getTracks().forEach(track => track.stop());
 			void audio?.suspend();
@@ -225,11 +250,11 @@ async function hear(pid: string, text: string): Promise<void> {
 	if (cut && (!text || echoOf(text, cut.part.text))) {
 		// More said meanwhile is for that to decide.
 		if (A.peek($voice, 'hearing') || A.peek($voice, 'transcribing') > 1) cutOff ??= cut;
-		else speak(cut.part, cut.at);
+		else speak(cut.part, cut.voice, cut.at);
 		return;
 	}
 	// Told before anything said after it, which it may change the meaning of (a yes, say).
-	if (cut) await cmd('chiefCut', { pid, id: cut.part.id, heard: cut.part.text.slice(0, cut.at) }).catch(() => undefined);
+	if (cut) await cmd('chiefCut', { pid, id: cut.part.id, heard: heardOf(cut) }).catch(() => undefined);
 	if (!text) return;
 	let batch = `${A.peek($drafts, pid) ?? ''} ${text}`.trim();
 	const end = BATCH_END.exec(batch);
@@ -243,7 +268,9 @@ async function hear(pid: string, text: string): Promise<void> {
 		return stopVoice();
 	}
 	$drafts[pid] = '';
-	if (batch) await cmd('chiefSay', { pid, text: batch });
+	if (!batch) return;
+	sent();
+	await cmd('chiefSay', { pid, text: batch });
 }
 
 /** Words that are mostly those of what was being said are the speaker's echo. */
@@ -296,59 +323,79 @@ function wav(frames: Float32Array[], rate: number): ArrayBuffer {
 
 type Part = { id: string; text: string };
 
-/** The part being spoken, and how far it got: the start of the word it is at. */
-let current: { part: Part; at: () => number; utterance: SpeechSynthesisUtterance } | undefined;
-/** The part the user started talking over, until what they said is in. */
-let cutOff: { part: Part; at: number } | undefined;
+/** The part being spoken: where in its voice it started, and when. */
+let current: { part: Part; voice: AudioBuffer; from: number; started: number; source: AudioBufferSourceNode } | undefined;
+/** The part the user started talking over, and where in its voice, until what they said is in. */
+let cutOff: { part: Part; voice: AudioBuffer; at: number } | undefined;
+/** The voice of the part first in line, asked for while it waits. */
+let ahead: { id: string; voice: Promise<AudioBuffer> } | undefined;
+
+/** The host has the chief's voice say the text. */
+function voiceOf(pid: string, text: string): Promise<AudioBuffer> {
+	const voice = send('speak', { pid, text })
+		.then(data => fetch(`data:audio/mpeg;base64,${data}`))
+		.then(response => response.arrayBuffer())
+		.then(mp3 => audio!.decodeAudioData(mp3));
+	voice.catch(() => undefined); // a failure is told where the voice is waited for
+	return voice;
+}
 
 /** Take the next part the chief has to say from the daemon, and say it. */
 async function speakNext(pid: string): Promise<void> {
 	$voice.speaking = true; // what is taken is spoken: nothing else takes one meanwhile
+	const next = ahead;
 	const part = await cmd('chiefTake', { pid }).catch(() => false) as Part | false;
-	if (part && session?.pid === pid && !A.peek($voice, 'hearing')) return speak(part, 0);
-	if (part && session?.pid === pid) cutOff = { part, at: 0 }; // the user started talking as it came
+	let voice: AudioBuffer | undefined;
+	try {
+		if (part) voice = await (next?.id === part.id ? next.voice : voiceOf(pid, part.text));
+	} catch (e) {
+		// Rather than leave the chief talking to no one, the conversation ends,
+		// and what it says goes into its log, as for anyone not in voice mode.
+		if (session?.pid === pid) {
+			S.toast({ title: 'Voice', message: `The chief could not be voiced (${(e as Error).message}), so the conversation ended: its replies are in its log.`, type: 'danger' });
+			stopVoice();
+		}
+	}
+	if (part && voice && session?.pid === pid && !A.peek($voice, 'hearing')) return speak(part, voice, 0);
+	if (part && voice && session?.pid === pid) cutOff = { part, voice, at: 0 }; // the user started talking as it came
 	$voice.speaking = false;
 }
 
-/** Say the part, from the character `from` on. */
-function speak(part: Part, from: number): void {
-	const utterance = new SpeechSynthesisUtterance(part.text.slice(from));
-	const voice = pickVoice();
-	if (voice) utterance.voice = voice;
-	// Where the voice says which word it is at, that is how far it got; where
-	// it does not, a guess from the time it took.
-	const started = Date.now();
-	let at = -1;
-	utterance.onboundary = e => { at = from + e.charIndex; };
-	const reached = () => Math.min(part.text.length, at >= 0 ? at : from + Math.round((Date.now() - started) / 1000 * 14));
-	utterance.onend = utterance.onerror = () => {
-		if (current?.utterance !== utterance) return;
+/** Say the part, from `from` seconds into its voice on. */
+function speak(part: Part, voice: AudioBuffer, from: number): void {
+	const source = audio!.createBufferSource();
+	source.buffer = voice;
+	source.connect(audio!.destination);
+	const mine = { part, voice, from, started: audio!.currentTime, source };
+	current = mine;
+	$voice.speaking = true;
+	source.onended = () => {
+		if (current !== mine) return; // cut off
 		current = undefined;
 		$voice.speaking = false;
 	};
-	current = { part, at: reached, utterance };
-	$voice.speaking = true;
-	speechSynthesis.speak(utterance);
+	source.start(0, from);
 }
 
 /** The user started talking: what the chief was saying stops, to go on or be cut off (see hear). */
 function interrupt(): void {
 	if (!current) return;
-	cutOff = { part: current.part, at: current.at() };
+	// Going on, it says again the word it was at.
+	const at = Math.max(0, current.from + audio!.currentTime - current.started - 0.3);
+	cutOff = { part: current.part, voice: current.voice, at };
 	stopSpeaking();
 }
 
 function stopSpeaking(): void {
+	current?.source.stop();
 	current = undefined;
-	speechSynthesis.cancel();
 	$voice.speaking = false;
 }
 
-/** A voice in the browser's language, the natural sounding ones first. */
-function pickVoice(): SpeechSynthesisVoice | undefined {
-	const lang = navigator.language.split('-')[0];
-	const voices = speechSynthesis.getVoices().filter(v => v.lang.split(/[-_]/)[0] === lang);
-	return voices.find(v => /natural|neural|enhanced|premium|google/i.test(v.name)) ?? voices.find(v => v.localService) ?? voices[0];
+/** What was heard of a part cut off: its words up to as far into it as its voice got. */
+function heardOf(cut: NonNullable<typeof cutOff>): string {
+	const upTo = Math.round(cut.part.text.length * Math.min(1, cut.at / cut.voice.duration));
+	return cut.part.text.slice(0, upTo).replace(/\S*$/, '');
 }
 
 // --- sounds ---
@@ -378,4 +425,10 @@ function tick(thinking: boolean): void {
 function ding(): void {
 	beep(880, 0, 0.3, 0.12);
 	beep(1320, 0.12, 0.35, 0.12);
+}
+
+/** What the user said is on its way to the chief: a short, low step up. */
+function sent(): void {
+	beep(440, 0, 0.12, 0.1);
+	beep(554, 0.07, 0.2, 0.1);
 }

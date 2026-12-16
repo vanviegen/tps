@@ -6,9 +6,15 @@ import "errors"
 // browser, and the daemon of the task's host has OpenRouter transcribe the
 // recording. A management key can only manage keys, so the host makes a key
 // of its own for this with it, without a limit, the first time it is needed:
-// dictating takes no budget.
+// dictating takes no budget. The chief's voice (see web/voice.ts) comes from
+// OpenRouter the same way.
 
-const dictationModel = "deepgram/nova-3"
+const (
+	dictationModel = "deepgram/nova-3"
+	// Quick to answer (a sentence in about a third of a second), and in any of 32 languages.
+	speechModel = "elevenlabs/eleven-flash-v2.5"
+	speechVoice = "sarah"
+)
 
 // Transcribe turns a recording (base64, in a container format such as webm
 // or mp4) into text.
@@ -25,6 +31,22 @@ func (m *Manager) Transcribe(audio, format string) (string, error) {
 		"input_audio": map[string]string{"data": audio, "format": format},
 	}, &out)
 	return out.Text, err
+}
+
+// Speak says text, as MP3.
+func (m *Manager) Speak(text string) ([]byte, error) {
+	key, err := m.dictationKey()
+	if err != nil {
+		return nil, err
+	}
+	var mp3 []byte
+	err = openRouterAPI(key, "POST", "/audio/speech", map[string]any{
+		"model":           speechModel,
+		"voice":           speechVoice,
+		"input":           text,
+		"response_format": "mp3",
+	}, &mp3)
+	return mp3, err
 }
 
 // dictationKey is the host's key for dictating, made the first time it is asked for.

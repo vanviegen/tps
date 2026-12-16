@@ -98,7 +98,8 @@ func openRouterLeft(mgmtKey, hash string) (float64, error) {
 }
 
 // openRouterAPI calls OpenRouter's API at path, under /api/v1, with key, with
-// fields as the body unless nil, and decodes the answer into out.
+// fields as the body unless nil, and decodes the answer into out, or puts it
+// there as it is where out is a *[]byte.
 func openRouterAPI(key, method, path string, fields map[string]any, out any) error {
 	var body io.Reader
 	if fields != nil {
@@ -122,6 +123,10 @@ func openRouterAPI(key, method, path string, fields map[string]any, out any) err
 		}
 		_ = json.Unmarshal(data, &e)
 		return fmt.Errorf("OpenRouter answered %s %s", resp.Status, e.Error.Message)
+	}
+	if raw, ok := out.(*[]byte); ok {
+		*raw = data
+		return nil
 	}
 	return json.Unmarshal(data, out)
 }

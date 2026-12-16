@@ -1187,12 +1187,13 @@ func (m *Manager) Cmds() map[string]hub.CmdHandler {
 		"dismissJob":     withAnyTask(func(t *Task, r ref, partial map[string]any) (any, error) { return nil, t.Dismiss() }),
 		"openInCode":     withAnyTask(func(t *Task, r ref, partial map[string]any) (any, error) { return nil, t.OpenInCode(r.Path) }),
 		"deploy":         withProject(func(p *Project, r ref, partial map[string]any) (any, error) { return nil, p.Deploy(r.Commit) }),
-		// Dictation, which any project's composer has (see dictation.go).
+		// Dictation, which any project's composer has, and the chief's voice (see dictation.go).
 		"transcribe": withProject(func(p *Project, r ref, partial map[string]any) (any, error) {
 			audio, _ := partial["audio"].(string)
 			format, _ := partial["format"].(string)
 			return m.Transcribe(audio, format)
 		}),
+		"speak": withProject(func(p *Project, r ref, partial map[string]any) (any, error) { return m.Speak(r.Text) }), // base64, as JSON has bytes
 		// The project's chief (see chief.go): what the user says to it, the
 		// parts of its replies a dashboard in voice mode speaks and the user
 		// speaks over, and what it runs on.
