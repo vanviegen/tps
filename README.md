@@ -4,7 +4,7 @@ TPS is your all-in-one dashboard for having Claude Code work on many tasks acros
 
 https://github.com/user-attachments/assets/f22dcf8f-de0c-4b5a-8b9b-c5d39587b10a
 
-Finished work is reviewed by an agent if you like, queued, tested and merged as one commit, and deployed with a click. Plus: steering mid-turn, services with ports in your browser, save points to revert or fork from, follow-ups on merged tasks, tasks that wait on each other, scheduled tasks, scratch tasks, remote hosts over SSH, nested containers, OpenRouter budgets for media models, dictation, and ctrl-L to get anywhere.
+Finished work is reviewed by an agent if you like, queued, tested and merged as one commit, and deployed with a click. Plus: steering mid-turn, services with ports in your browser, save points to revert or fork from, follow-ups on merged tasks, tasks that wait on each other, scheduled tasks, scratch tasks, remote hosts over SSH, nested containers, OpenRouter budgets for media models, dictation, a chief per project to talk to hands-free, and ctrl-L to get anywhere.
 
 ## Installing
 

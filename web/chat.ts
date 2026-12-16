@@ -7,7 +7,7 @@ import { ansiToHtml } from './ansi.ts';
 import { $state, chatLog } from './conn.ts';
 import { serviceDialog } from './services.ts';
 import { formatShell } from './shell.ts';
-import { cmd, drawCopyButton, ELLIPSIS, followBottom, hasWorkspace, isJob, pathTo, projectHost, taskTitle } from './util.ts';
+import { clockTime, cmd, drawCopyButton, ELLIPSIS, followBottom, hasWorkspace, isJob, pathTo, projectHost, taskTitle } from './util.ts';
 
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 const escape = (text: string) => text.replace(/[&<>"]/g, c => ESCAPES[c]);
@@ -62,10 +62,12 @@ export function drawChat(pid: string, tid: string, $t: any, settings: () => void
 		A(() => drawRules(pid, tid, $t));
 		A.onEach($chat, ($turn: any[], i: number) => drawTurn($chat, $turn, i, $foldBelow, $open, pid, tid, $t));
 		A(() => drawDeferred(pid, tid, $t));
+		A(() => drawUnsaid($t));
 	}) as HTMLElement;
 	followBottom(el, () => {
 		void $chat[$chat.length - 1].length;
 		void $t.deferred;
+		void $t.unsaid;
 	});
 }
 
@@ -82,6 +84,14 @@ function drawDeferred(pid: string, tid: string, $t: any): void {
 		void cmd('updateTask', { pid, tid, deferred: '', draft: [$t.deferred, draft].filter(s => s.trim()).join('\n\n') });
 	};
 	drawMessage('.s-s.primary.outlined border-style:dashed pv:$1 ph:$3 justify-self:start', $t.deferred, edit);
+}
+
+/**
+ * What a chief said that a voice has yet to speak (see daemon/chief.go), faint
+ * below what it did say: it may yet be replaced by what it says next.
+ */
+function drawUnsaid($c: any): void {
+	for (const part of $c.unsaid ?? []) drawMessage('opacity:0.5', part.text);
 }
 
 /** How many of the newest entries are never folded away. */
@@ -105,7 +115,8 @@ function drawTurn($chat: any[][], $turn: any[], i: number, $foldBelow: { value: 
 	};
 	const $folded = A.derive(() => i > 0 && i < $foldBelow.value && !$open[i]);
 	A(() => {
-		if (!$folded.value) return void A.onEach($turn, ($e: any) => $e.k === 'gap' ? drawHidden($e.n, load) : drawEntry($e, pid, tid, $t, i));
+		if (!$folded.value) return void A.onEach($turn, ($e: any, j: number) => $e.k === 'gap' ? drawHidden($e.n, load)
+			: $e.k === 'event' ? drawEvents($turn, j) : drawEntry($e, pid, tid, $t, i));
 		let hidden = 0;
 		const flush = () => {
 			if (hidden) drawHidden(hidden, open);
@@ -119,6 +130,33 @@ function drawTurn($chat: any[][], $turn: any[], i: number, $foldBelow: { value: 
 		}
 		flush();
 	});
+}
+
+/**
+ * What a chief was told of the project's tasks (see tellChiefL in
+ * daemon/chief.go): a run of them in a row is one line, the latest, which
+ * opens them all.
+ */
+function drawEvents($turn: any[], j: number): void {
+	if ($turn[j - 1]?.k === 'event') return;
+	const run: any[] = [];
+	for (let k = j; $turn[k]?.k === 'event'; k++) run.push($turn[k]);
+	A(`small ${ELLIPSIS} fg:$s-muted`, openable, 'click=', () => eventsDialog(run), () => {
+		A('b fg:$s-accent text=', run.length === 1 ? 'Update' : `${run.length} updates`);
+		A('text=', ' · ' + run[run.length - 1].text);
+	});
+}
+
+function eventsDialog(run: any[]): void {
+	void S.dialog({ header: run.length === 1 ? 'Update' : `${run.length} updates`, attrs: 'w:min(94vw,48rem) max-width:min(94vw,48rem)', content: () => {
+		for (const e of run) A('div display:flex flex-direction:column gap:$1', () => {
+			A('div', () => {
+				A('small fg:$s-muted text=', clockTime(e.t) + ' ');
+				A('text=', e.text);
+			});
+			if (e.detail) A('div.s-s.outlined pv:$1 ph:$3', () => drawMarkdown(e.detail));
+		});
+	} });
 }
 
 /** A run of entries left out of the log, which a click brings in. */
@@ -217,6 +255,8 @@ function drawEntry($e: any, pid: string, tid: string, $t: any, turn?: number): v
 			// set apart the way the user's are, in the colour the rest of its
 			// run wears.
 			drawMessage($e.rev ? '.s-s.link.outlined pv:$1 ph:$3' : '', $e.text);
+			// What a chief said that the user spoke over, and how far they heard it.
+			if ($e.cut) A('small fg:$s-muted text=', $e.heard ? `Spoken over after “${$e.heard.split(/\s+/).slice(-6).join(' ')}”` : 'Spoken over before a word was heard');
 			break;
 		case 'thinking':
 		case 'note':

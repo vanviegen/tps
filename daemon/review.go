@@ -47,6 +47,9 @@ func (t *Task) setReviewL(text string) {
 	t.info.Review = text
 	t.p.m.saveL()
 	t.pubL("review", orNil(text))
+	if text != "" {
+		t.tellChiefL("the automated review asks for changes:", text, false)
+	}
 }
 
 // StartReview reviews the work as it stands, whatever the task's round limit

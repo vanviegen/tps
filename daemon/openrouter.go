@@ -188,6 +188,7 @@ func (t *Task) takeORRequest(req orRequest) {
 		t.info.ORAsk, t.info.ORReason = raise, req.Reason
 		t.p.m.saveL()
 		t.publishL()
+		t.tellChiefL(fmt.Sprintf("its agent asks the user for $%g more OpenRouter budget, for:", raise), req.Reason, true)
 	default:
 		go t.grantOpenRouter(raise) // keeps orBusy
 		return

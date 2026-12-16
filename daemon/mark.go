@@ -464,7 +464,7 @@ func (p *Project) newForkL(src *TaskInfo, title string) *Task {
 		ReviewModel: src.ReviewModel, Effort: src.Effort, ReviewEffort: src.ReviewEffort, OnReady: src.OnReady, OnAccept: src.OnAccept, OnMerge: src.OnMerge,
 		ReviewLoops: copyPtr(src.ReviewLoops), Budget: copyPtr(src.Budget), ORBudget: copyPtr(src.ORBudget),
 		Phase: PhaseHuman, PhaseAt: time.Now().UnixMilli(),
-		TitleAsked: true,
+		TitleAsked: true, ByChief: src.ByChief,
 	})
 }
 

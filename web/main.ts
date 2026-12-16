@@ -9,6 +9,7 @@ import { drawHostPage } from './hosts.ts';
 import { drawDashboard, drawProjectCode, drawProjectPage } from './projects.ts';
 import { $ui, drawSidebar, SIDEBAR_CLOSED, SIDEBAR_OPEN } from './sidebar.ts';
 import { drawSplit, TASK_CODE_LEFT, WIDE_CODE_LEFT } from './split.ts';
+import { drawChiefView } from './chief.ts';
 import { drawAgent, drawDonePanel, drawTaskCode, useTask } from './task.ts';
 import { $narrow, cmd, hasWorkspace, isFinished, isJob, isSchedule, projectName, selection, taskTitle } from './util.ts';
 
@@ -92,7 +93,7 @@ A(() => {
 	const { pid, tid } = selection();
 	const $p = pid ? $state.projects[pid] : undefined;
 	const $t = tid ? $p?.tasks?.[tid] : undefined;
-	const what = !$p ? '' : $t ? taskTitle($t) : tid === 'base' ? 'Project directory' : '';
+	const what = !$p ? '' : $t ? taskTitle($t) : tid === 'base' ? 'Project directory' : tid === 'chief' ? 'Chief' : '';
 	document.title = [what, $p && projectName($p), 'TPS'].filter(Boolean).join(' · ');
 });
 
@@ -107,6 +108,7 @@ function drawMain(): void {
 		if (tid === 'base') return $narrow.on
 			? drawWide(() => S.box({ header: 'Project directory', content: 'VS Code needs a wider window.' }))
 			: drawProjectCode(pid, $p, WIDE_CODE_LEFT);
+		if (tid === 'chief') return $p.chief ? drawChiefView(pid, $p, $p.chief) : drawWide(() => S.box({ header: 'No chief', content: 'This project has no chief: it is a scratch project, or its host runs an older TPS.' }));
 		if (!tid) return drawWide(() => drawProjectPage(pid, $p));
 		const $t = $p.tasks?.[tid];
 		if (!$t) return drawWide(() => S.box({ header: 'Unknown task', content: 'This task is not in the project (anymore).' }));

@@ -71,6 +71,7 @@ func (p *Project) runDeploy() {
 func (p *Project) deployOnce(jt *Task, commit string) bool {
 	fail := func(what string, detail ...string) bool {
 		jt.note("Deploy failed: "+what, detail...)
+		p.tellChief("The deploy failed: "+what, "", true)
 		jt.setJobPhase(PhaseHuman)
 		p.carryOn("", fmt.Sprintf("the work is merged, but the deploy failed (%s), so it may not be live:\n\n%s\n\n"+
 			"No deploy follows until the user starts one. Find out why it failed; where the fix is not the task's to make "+
@@ -92,6 +93,7 @@ func (p *Project) deployOnce(jt *Task, commit string) bool {
 		return fail(why, log)
 	}
 	jt.note("Deployed ✔", log)
+	p.tellChief("The deploy went through", "", true)
 	p.deployed(sha)
 	jt.setJobPhase(PhaseMerged)
 	p.carryOn(sha, "the work is merged and deployed. The end of the deploy's output:\n\n"+indent(log))

@@ -55,7 +55,7 @@ type UI struct {
 
 // Commands that belong to a project or task and are forwarded to its daemon,
 // with the project id translated into the pid the daemon knows it by.
-var daemonCmds = []string{"setProject", "removeProject", "openProjectCode", "closeProjectCode", "createTask", "updateTask", "openTask", "chat", "chatTurn", "attach", "preview", "stopAgent", "sendNow", "mergeTask", "moveInQueue", "rebaseTask", "moveTask", "runSchedule", "deleteTask", "runService", "stopService", "restartService", "reloadTask", "dismissJob", "openInCode", "usePoint", "grantOpenRouter", "rejectOpenRouter", "answerSuggestion", "answerAsk", "deploy", "transcribe"}
+var daemonCmds = []string{"setProject", "removeProject", "openProjectCode", "closeProjectCode", "createTask", "updateTask", "openTask", "chat", "chatTurn", "attach", "preview", "stopAgent", "sendNow", "mergeTask", "moveInQueue", "rebaseTask", "moveTask", "runSchedule", "deleteTask", "runService", "stopService", "restartService", "reloadTask", "dismissJob", "openInCode", "usePoint", "grantOpenRouter", "rejectOpenRouter", "answerSuggestion", "answerAsk", "deploy", "transcribe", "chiefSay", "chiefTake", "chiefCut", "setChief", "chiefForget"}
 
 func Run(o Options) error {
 	if o.AutoUpdate {

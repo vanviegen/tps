@@ -2,6 +2,7 @@
 
 ## 0.7.0
 
+- Each project has a chief: a quick model that runs no tools, which you talk to about the project as a whole, typed or hands-free by voice ("Talk" on its page; end what you say with "engage" to send it, "exit" to hang up). It starts tasks, passes your words on to them, reads them and lists them, hears what happens in them and tells you what came of it, and merges what you tell it to (an instruction with a condition it says back to you to confirm first). A question it starts a task for finishes by itself once answered. Its replies are spoken a part at a time, never while you talk (a chime says one waits), and what was not spoken yet is brought up to date with every reply; a soft tick says it is listening. Voice needs an OpenRouter management key on the host, as dictation does.
 - A microphone in the chat composer dictates: what you say is transcribed (Deepgram Nova-3, through OpenRouter, at about $0.004 a minute) and put in where the cursor is. It shows on hosts with an OpenRouter management key, which makes a key of its own for it, without a budget.
 - TPS on a phone: an Android app (`tps-android.apk`, with each release) runs the dashboard and reaches your hosts over SSH with a key of its own, and narrow windows get a layout of their own: the sidebar folded, the board's columns stacked, and no VS Code.
 - Each task says whether its merge deploys ("On merge", beside "On review

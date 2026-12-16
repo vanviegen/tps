@@ -53,6 +53,9 @@ type ProjectInfo struct {
 	Mounts []Mount  `json:"mounts,omitempty"`
 	Seeds  []string `json:"seeds,omitempty"`
 
+	// Its chief, once it has been talked to (see chief.go).
+	Chief *ChiefInfo `json:"chief,omitempty"`
+
 	// Whether every merge deployed, as projects said before their tasks did
 	// (OnMerge): read once, into the defaults and the tasks.
 	AutoDeploy bool `json:"autoDeploy,omitempty"`
@@ -78,6 +81,7 @@ type Project struct {
 	codeSeen      time.Time   // when one last started or stopped doing so
 	head          string      // the default branch's tip at the last refreshMeta; a new one dates every workspace
 
+	chief        *Chief // see chiefL
 	deploy       string // what Containerfile.dev on the default branch declares as the deploy (see deploy.go)
 	deploying    bool   // a deploy runs
 	deployWanted bool   // and another is wanted after it,
@@ -160,6 +164,11 @@ func (p *Project) init() error {
 	p.pubDefaults()
 	p.pub("color", p.info.Color)
 	p.pubScratch()
+	p.m.mu.Lock()
+	if c := p.chiefL(); c != nil {
+		c.publishL()
+	}
+	p.m.mu.Unlock()
 	var worked []*Task // whose changes the board shows, read once all are loaded
 	for _, tid := range slices.Sorted(maps.Keys(p.info.Tasks)) {
 		info := p.info.Tasks[tid]
@@ -296,6 +305,9 @@ func (p *Project) close() {
 	p.closeCode()
 	p.m.mu.Lock()
 	tasks := p.taskListL()
+	if p.chief != nil {
+		p.chief.stopL()
+	}
 	p.m.mu.Unlock()
 	for _, t := range tasks {
 		t.down()

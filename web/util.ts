@@ -190,24 +190,28 @@ export function mergeText($t: any): string {
 	return ($t.queued ? 'Queued for merge' : 'Merging') + ($t.skipTests ? ', skipping the test' : '');
 }
 
+/** What a project has beside its tasks: its base worktree and its chief. */
+const PAGES = ['base', 'chief'];
+
 /**
  * What the URL selects: a host, or a project and within it a task, its base
- * worktree (`tid` being `'base'`, as for pathTo), or neither. Everything on
- * screen follows from this, so navigating is a link.
+ * worktree or its chief (`tid` being `'base'` or `'chief'`, as for pathTo),
+ * or neither. Everything on screen follows from this, so navigating is a link.
  */
 export function selection(): { hid?: string; pid?: string; tid?: string } {
 	const p = route.current.p;
 	if (p[0] === 'h' && p[1]) return { hid: p[1] };
 	if (p[0] !== 'p' || !p[1]) return {};
-	return { pid: p[1], tid: p[2] === 't' ? p[3] : p[2] === 'base' ? 'base' : undefined };
+	return { pid: p[1], tid: p[2] === 't' ? p[3] : PAGES.includes(p[2]) ? p[2] : undefined };
 }
 
 /**
  * The path selecting a project, and in it a task — `'base'` for the base
- * worktree. Task ids are numbers, so that name cannot collide with one.
+ * worktree, `'chief'` for its chief. Task ids are numbers, so those names
+ * cannot collide with one.
  */
 export function pathTo(pid: string, tid?: string): string {
-	return `/p/${pid}` + (tid === 'base' ? '/base' : tid ? `/t/${tid}` : '');
+	return `/p/${pid}` + (tid && PAGES.includes(tid) ? `/${tid}` : tid ? `/t/${tid}` : '');
 }
 
 /** The path of a host's page. */

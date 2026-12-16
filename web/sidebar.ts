@@ -1,13 +1,14 @@
 import A from 'aberdeen';
 import * as route from 'aberdeen/route';
 import * as S from 'staffa';
-import { chevronDown, chevronLeft, chevronRight, folder, panelLeftClose, panelLeftOpen, bellRing, plus, x } from 'staffa/icons.js';
+import { chevronDown, chevronLeft, chevronRight, crown, folder, headphones, panelLeftClose, panelLeftOpen, phoneOff, bellRing, plus, x } from 'staffa/icons.js';
 import { bot } from './bot.ts';
 import { $state } from './conn.ts';
 import { addHostDialog, hostInk, hostMenuItems, hostOrder, hostState } from './hosts.ts';
 import { closeBase, projectMenuItems, projectSortKey, reorderProjects } from './projects.ts';
 import { taskMenuItems } from './task.ts';
 import { askOf, drawBadge, drawTaskIcon, hostName, hostPath, pathTo, phaseOrder, projectColor, requested, selection, taskTip, taskTitle } from './util.ts';
+import { $voice, stopVoice } from './voice.ts';
 
 /**
  * The sidebar: the way around the dashboard, and the list of what is open.
@@ -208,6 +209,10 @@ function drawProject(pid: string, $p: any): void {
 				if ($p.error) A('span flex-shrink:0 fg:$s-danger #⚠', () => S.addTooltip({ tip: $p.error }));
 			});
 		});
+		A(() => {
+			const { pid: shown, tid } = selection();
+			if ($voice.pid === pid || (shown === pid && tid === 'chief')) drawChief(pid);
+		});
 		drawOpenTasks(pid, $p);
 		A(() => {
 			const { pid: shown, tid } = selection();
@@ -289,6 +294,20 @@ function drawTask(pid: string, tid: string, $t: any): void {
 				S.addTooltip({ tip: ask, placement: 'right' });
 				bellRing({ size: '1em' });
 			});
+		});
+	});
+}
+
+/** The project's chief, listed like a task while it is on screen or talked with (see voice.ts). */
+function drawChief(pid: string): void {
+	A('a.tps-row.tps-task', 'href=', pathTo(pid, 'chief'), () => {
+		markCurrent(pid, 'chief');
+		A(() => {
+			const talking = $voice.pid === pid;
+			if (talking) S.addContextMenu({ link: pathTo(pid, 'chief'), items: [{ label: 'Hang up', icon: phoneOff, click: stopVoice }] });
+			if ($ui.collapsed) S.addTooltip({ tip: talking ? 'Chief, talking' : 'Chief', placement: 'right' });
+			else A('span display:inline-flex flex-shrink:0 fg:var(--tps-color)', () => (talking ? headphones : crown)({ size: '1.1em' }));
+			A('span.tps-clip font-style:italic text=', 'Chief');
 		});
 	});
 }

@@ -34,7 +34,7 @@ kill -KILL "$p" 2>/dev/null || true
 // ChatEntry is one condensed line of a task's chat log. A tool call and its
 // result share a single entry: the result is merged in later, addressed by ID.
 type ChatEntry struct {
-	K         string     `json:"k"`                   // user | text | thinking | tool | note | result | mark | task
+	K         string     `json:"k"`                   // user | text | thinking | tool | note | result | mark | task | event (see chief.go)
 	ID        string     `json:"id,omitempty"`        // tool_use id; an entry re-sent with a known id replaces the original
 	Text      string     `json:"text,omitempty"`      // markdown (user/text/note), or a one-line brief (thinking/tool/result)
 	Name      string     `json:"name,omitempty"`      // tool name
@@ -50,6 +50,8 @@ type ChatEntry struct {
 	Steer     bool       `json:"steer,omitempty"` // user: sent while the agent's turn was under way, steering it
 	Mark      *Mark      `json:"mark,omitempty"`  // mark: the save point this entry is (see mark.go)
 	Task      *TaskLink  `json:"task,omitempty"`  // task: one made on the task's behalf (see board.go)
+	Cut       bool       `json:"cut,omitempty"`   // text: said by the chief, and spoken over by the user (see Chief.Cut)
+	Heard     string     `json:"heard,omitempty"` // text: as much of it as was spoken by then
 	T         int64      `json:"t"`               // ms epoch it was said, or for a tool, its result came in
 }
 

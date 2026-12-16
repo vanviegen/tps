@@ -265,6 +265,7 @@ func (t *Task) syncSettingsL() {
 		t.p.m.saveL()
 		t.publishL()
 		t.note("Suggests project settings")
+		t.tellChiefL("its agent suggests a change to the project settings, for the user to accept in the dashboard", "", true)
 	}
 }
 

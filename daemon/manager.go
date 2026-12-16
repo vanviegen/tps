@@ -199,7 +199,8 @@ func NewManager(h *hub.Hub, exit func(code int)) *Manager {
 		exit:       exit,
 	}
 	// A watch is a dashboard showing something: a task (its chat streams, its
-	// workspace is brought up, and VS Code runs in it), or, under the key
+	// workspace is brought up, and VS Code runs in it), the project's chief or
+	// a voice conversation with it (see chief.go), or, under the key
 	// "<pid>/-", the project's own checkout in VS Code. The last watcher going
 	// leaves both as they are, for the sweep to take down once they idle.
 	h.OnWatch = func(key string, count int) {
@@ -218,7 +219,9 @@ func NewManager(h *hub.Hub, exit func(code int)) *Manager {
 			}
 			return
 		}
-		if t := p.tasks[tid]; t != nil {
+		if c := p.chiefL(); c != nil && (tid == chiefTid || tid == voiceTid) {
+			c.watchL(tid, count)
+		} else if t := p.tasks[tid]; t != nil {
 			if count > 0 && t.viewers == 0 {
 				go t.ensureChat()
 				go t.refreshChanges()
@@ -694,6 +697,20 @@ func (m *Manager) project(pid string) (*Project, error) {
 	return nil, fmt.Errorf("Unknown project: %s", pid)
 }
 
+// chief is the project's chief; a scratch project has none.
+func (m *Manager) chief(pid string) (*Chief, error) {
+	p, err := m.project(pid)
+	if err != nil {
+		return nil, err
+	}
+	m.mu.Lock()
+	defer m.mu.Unlock()
+	if c := p.chiefL(); c != nil {
+		return c, nil
+	}
+	return nil, errors.New("A scratch project has no chief")
+}
+
 func (m *Manager) task(pid, tid string) (*Task, error) {
 	m.mu.Lock()
 	defer m.mu.Unlock()
@@ -749,6 +766,9 @@ func (m *Manager) sweep() {
 	for _, p := range m.projects {
 		p.endWaitsL()
 		p.runSchedulesL(time.Now())
+		if p.chief != nil {
+			p.chief.stopIdleL()
+		}
 	}
 	now := time.Now().UnixMilli()
 	var idle, overdue []*Task
@@ -1036,6 +1056,15 @@ func (m *Manager) Cmds() map[string]hub.CmdHandler {
 			return f(p, r, partial)
 		})
 	}
+	withChief := func(f func(c *Chief, r ref, partial map[string]any) (any, error)) hub.CmdHandler {
+		return withArgs(func(r ref, partial map[string]any) (any, error) {
+			c, err := m.chief(r.Pid)
+			if err != nil {
+				return nil, err
+			}
+			return f(c, r, partial)
+		})
+	}
 	// The project's state comes along with its pid, so the dashboard can show
 	// it before the patches it was not yet listening for.
 	projectReply := func(p *Project) map[string]any {
@@ -1110,14 +1139,31 @@ func (m *Manager) Cmds() map[string]hub.CmdHandler {
 		"openTask":         withAnyTask(func(t *Task, r ref, partial map[string]any) (any, error) { t.Open(); return nil, nil }),
 		"chat": withTask(func(t *Task, r ref, partial map[string]any) (any, error) {
 			t, err := t.workable()
+			if err == nil {
+				err = t.SendChat(r.Text)
+			}
 			if err != nil {
 				return nil, err
 			}
-			return t.tid, t.SendChat(r.Text)
+			t.tellChief("the user told its agent:", r.Text, false)
+			return t.tid, nil
 		}),
-		"attach":     withTask(func(t *Task, r ref, partial map[string]any) (any, error) { return t.Attach(r.Files) }),
-		"preview":    withAnyTask(func(t *Task, r ref, partial map[string]any) (any, error) { return t.Preview(r.Name), nil }),
-		"chatTurn":   withAnyTask(func(t *Task, r ref, partial map[string]any) (any, error) { return t.ChatTurn(r.Turn), nil }),
+		"attach":  withTask(func(t *Task, r ref, partial map[string]any) (any, error) { return t.Attach(r.Files) }),
+		"preview": withAnyTask(func(t *Task, r ref, partial map[string]any) (any, error) { return t.Preview(r.Name), nil }),
+		"chatTurn": withArgs(func(r ref, partial map[string]any) (any, error) {
+			if r.Tid == chiefTid {
+				c, err := m.chief(r.Pid)
+				if err != nil {
+					return nil, err
+				}
+				return c.ChatTurn(r.Turn), nil
+			}
+			t, err := m.task(r.Pid, r.Tid)
+			if err != nil {
+				return nil, err
+			}
+			return t.ChatTurn(r.Turn), nil
+		}),
 		"sendNow":    withTask(func(t *Task, r ref, partial map[string]any) (any, error) { return nil, t.SendNow() }),
 		"stopAgent":  withTask(func(t *Task, r ref, partial map[string]any) (any, error) { return nil, t.StopAgent() }),
 		"mergeTask":  withTask(func(t *Task, r ref, partial map[string]any) (any, error) { return nil, t.Merge(r.Message, r.SkipTests) }),
@@ -1147,6 +1193,24 @@ func (m *Manager) Cmds() map[string]hub.CmdHandler {
 			format, _ := partial["format"].(string)
 			return m.Transcribe(audio, format)
 		}),
+		// The project's chief (see chief.go): what the user says to it, the
+		// parts of its replies a dashboard in voice mode speaks and the user
+		// speaks over, and what it runs on.
+		"chiefSay": withChief(func(c *Chief, r ref, partial map[string]any) (any, error) { return nil, c.Say(r.Text) }),
+		"chiefTake": withChief(func(c *Chief, r ref, partial map[string]any) (any, error) {
+			if part := c.Take(); part != nil {
+				return part, nil
+			}
+			return false, nil
+		}),
+		"chiefCut": withChief(func(c *Chief, r ref, partial map[string]any) (any, error) {
+			id, _ := partial["id"].(string)
+			heard, _ := partial["heard"].(string)
+			c.Cut(id, heard)
+			return nil, nil
+		}),
+		"setChief":    withChief(func(c *Chief, r ref, partial map[string]any) (any, error) { c.Update(partial); return nil, nil }),
+		"chiefForget": withChief(func(c *Chief, r ref, partial map[string]any) (any, error) { return nil, c.Forget() }),
 		// Reverting and forking are one command: both put a save point's state
 		// somewhere, and only differ in where (see UsePoint). The reply names
 		// the task it landed in, so the dashboard can go there.

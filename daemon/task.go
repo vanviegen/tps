@@ -142,6 +142,7 @@ type TaskInfo struct {
 	Continue      bool           `json:"continue,omitempty"`          // its agent's last turn ended on merge-and-continue (see landed)
 	AwaitDeploy   string         `json:"awaitDeploy,omitempty"`       // the commit it merged as, whose deploy has the agent carry on (see landed)
 	Requested     string         `json:"requested,omitempty"`         // the task whose agent asked for this one, until the user has opened it (see board.go)
+	ByChief       bool           `json:"byChief,omitempty"`           // started by the project's chief: an agent ending on done finishes it (see onTurnEnd)
 	Bundled       []change       `json:"bundled,omitempty"`           // what the bundle of a parked task changes, read once (see bundleChanges)
 
 	// Pending is what the agent is told the next time it is sent in: things
@@ -240,6 +241,7 @@ type Task struct {
 	services      []serviceState    // their state and that of the ad hoc ones, as last read (see services.go)
 	logsPublished map[string]bool   // the services whose output tail the dashboard has
 	orBusy        bool              // an OpenRouter key is being made for the agent (see openrouter.go)
+	askTold       string            // the ask the chief was told of last (see syncAskL)
 	settingsShown string            // the project's settings as last written for the tool to read (see syncSettingsL)
 }
 
@@ -507,6 +509,10 @@ func (t *Task) setStatusL(status WorkStatus, detail string) {
 }
 
 func (t *Task) setPhaseL(phase Phase) {
+	// Done is told with what the task came to (see landed).
+	if from := t.info.Phase; from != phase && phase != PhaseMerged {
+		t.tellChiefL(chiefPhases[from]+" → "+chiefPhases[phase], "", phase == PhaseHuman || phase == PhaseClosed)
+	}
 	if phase != PhaseAgent && phase != PhaseMerging { // a task leaving the agent (the review included) waits for nothing
 		t.clearLimitL()
 	}
@@ -558,11 +564,15 @@ func (t *Task) updateEntry(e *ChatEntry) {
 
 // appendChat writes an entry to the chat log file. The caller holds chatMu.
 func (t *Task) appendChat(e *ChatEntry) {
-	if !exists(t.dir()) {
-		return
+	if exists(t.dir()) {
+		writeEntry(t.chatFile(), e)
 	}
+}
+
+// writeEntry appends an entry to a chat log file.
+func writeEntry(file string, e *ChatEntry) {
 	raw, _ := json.Marshal(e)
-	f, err := os.OpenFile(t.chatFile(), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
+	f, err := os.OpenFile(file, os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644)
 	if err != nil {
 		return
 	}
@@ -702,6 +712,11 @@ func (t *Task) readChat() []hub.Entry {
 	if len(readers) == 0 {
 		return nil
 	}
+	return readEntries(readers...)
+}
+
+// readEntries reads a chat log, the last version of each entry.
+func readEntries(readers ...io.Reader) []hub.Entry {
 	var entries []hub.Entry
 	byID := map[string]int{}
 	sc := bufio.NewScanner(io.MultiReader(readers...))
@@ -727,10 +742,13 @@ func (t *Task) readChat() []hub.Entry {
 // ChatTurn is the n-th turn of the chat log in full, where what the hub holds
 // of it may have gaps (see hub.fold): a message of the user's and all that
 // followed it, turn 0 being what came before the first.
-func (t *Task) ChatTurn(n int) []any {
+func (t *Task) ChatTurn(n int) []any { return chatTurn(t.readChat(), n) }
+
+// chatTurn is the entries of a log's turn n, counting what the user said.
+func chatTurn(entries []hub.Entry, n int) []any {
 	turn := 0
 	out := []any{}
-	for _, e := range t.readChat() {
+	for _, e := range entries {
 		if e.K == "user" {
 			turn++
 		}
@@ -989,6 +1007,9 @@ func (t *Task) ensureTitleL(desc string) {
 }
 
 func (t *Task) setTitleL(title string) {
+	if t.info.Title != "" && t.info.Title != title {
+		t.tellChiefL(fmt.Sprintf("renamed to %q", title), "", false)
+	}
 	t.info.Title = title
 	t.p.m.saveL()
 	t.pubL("title", title)
@@ -1583,6 +1604,7 @@ func (t *Task) deliverSummary() {
 		e := newEntry("text")
 		e.Text = text
 		t.addEntry(e)
+		t.tellChief("the summary of its work:", text, true)
 	}
 }
 
@@ -1733,6 +1755,11 @@ func (t *Task) landed(note, commit string) {
 	}
 	t.cloneMu.Unlock()
 	t.lock()
+	if commit != "" {
+		t.tellChiefL("merged, as:", t.info.CommitMessage, true)
+	} else {
+		t.tellChiefL("done, with nothing to merge", "", true)
+	}
 	t.info.CommitMessage = ""
 	t.info.ReviewLoop = 0
 	t.setReviewL("")
@@ -3269,6 +3296,15 @@ func (t *Task) onTurnEnd(end TurnEnd) {
 		}
 		return
 	}
+	// What the agent ended on, unless that is ready work, which its summary
+	// tells of once it reaches the user (see deliverSummary).
+	if said := strings.TrimSpace(end.Text); status != turnMerge && status != turnMergeAndContinue && said != "" {
+		how := "its agent ended its turn, saying:"
+		if end.Failed {
+			how = "its agent's turn failed:"
+		}
+		t.tellChiefL(how, said, true)
+	}
 	t.unlock()
 	go t.refreshChanges()
 	// What the work holds, for the status the turn ended on to agree with,
@@ -3365,8 +3401,9 @@ func (t *Task) onTurnEnd(end TurnEnd) {
 		return
 	}
 	// Nothing to merge, and nothing asked of anyone: a task that merges by
-	// itself is finished, as it would be by a merge of nothing.
-	if status == turnDone && !t.p.info.Scratch && t.mergesByItselfL() {
+	// itself is finished, as it would be by a merge of nothing, and so is one
+	// the chief started, whose answer the chief has.
+	if status == turnDone && !t.p.info.Scratch && (t.mergesByItselfL() || t.info.ByChief) {
 		t.unlock()
 		t.mark("Agent", summary)
 		t.haltAgent()

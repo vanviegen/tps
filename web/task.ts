@@ -323,14 +323,14 @@ async function changeProject(pid: string, tid: string, $t: any, to: string): Pro
 const SAME = 'Same as agent';
 
 /** The efforts claude takes, after its own default. */
-const EFFORTS = ['default', 'low', 'medium', 'high', 'xhigh', 'max'];
+export const EFFORTS = ['default', 'low', 'medium', 'high', 'xhigh', 'max'];
 
 /**
  * The models to choose from for one of the task's two model settings: what the
  * claude on the project's host offers, plus whatever the task is set to, so a
  * model that host no longer lists still shows.
  */
-function modelOptions(pid: string, $t: any, field = 'model'): string[] {
+export function modelOptions(pid: string, $t: any, field = 'model'): string[] {
 	const host = projectHost(pid);
 	const models = new Set<string>(host?.models ?? $state.models ?? []);
 	if ($t[field]) models.add($t[field]);
@@ -338,7 +338,7 @@ function modelOptions(pid: string, $t: any, field = 'model'): string[] {
 }
 
 /** Why the list is the built-in one rather than what claude offers, if it is. */
-function modelsError(pid: string): string {
+export function modelsError(pid: string): string {
 	const host = projectHost(pid);
 	if (!host?.modelsError) return '';
 	return `claude on ${hostName($state.projects[pid].host)} could not be asked which models it offers, so this is the built-in list: ${host.modelsError}`;
@@ -348,7 +348,7 @@ function modelsError(pid: string): string {
  * A model and its effort, side by side under one label, and under them why
  * the model list is the built-in one rather than claude's own, if it is.
  */
-function drawMind(label: string, error: string, model: S.SelectOptions, effort: S.SelectOptions): void {
+export function drawMind(label: string, error: string, model: S.SelectOptions, effort: S.SelectOptions): void {
 	A('div.s-field', () => {
 		A('label text=', label);
 		A('div display:flex gap:$2', () => {
@@ -828,7 +828,7 @@ function busyText(pid: string, tid: string, $t: any): string | undefined {
 }
 
 // A light sweeping through the text, as through a line being written.
-const shimmer = A.insertCss({
+export const shimmer = A.insertCss({
 	'&': 'color: transparent; background: linear-gradient(90deg, $s-muted 40%, $s-text 50%, $s-muted 60%) 0 0 / 300% 100%; '
 		+ 'background-clip: text; animation: tps-shimmer 2s linear infinite;',
 });

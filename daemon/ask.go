@@ -171,8 +171,12 @@ func (t *Task) syncAskL() {
 	ask, answer := readAsk(t.servicesDir())
 	if ask.ID == "" || answer.ID == ask.ID {
 		t.pubL("ask", nil)
-	} else {
-		t.pubL("ask", ask)
+		return
+	}
+	t.pubL("ask", ask)
+	if t.askTold != ask.ID {
+		t.askTold = ask.ID
+		t.tellChiefL("asks the user to look at something in the dashboard:", ask.Text, true)
 	}
 }
 

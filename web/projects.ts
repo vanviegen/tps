@@ -1,7 +1,7 @@
 import A from 'aberdeen';
 import * as route from 'aberdeen/route';
 import * as S from 'staffa';
-import { arrowDown, arrowUp, calendarClock, check, copy, folder, gitBranch, plus, settings, trash2 } from 'staffa/icons.js';
+import { arrowDown, arrowUp, calendarClock, check, copy, crown, folder, gitBranch, plus, settings, trash2 } from 'staffa/icons.js';
 import { showAsk } from './ask.ts';
 import { drawBoard } from './board.ts';
 import { drawCode } from './code.ts';
@@ -180,6 +180,7 @@ export function drawProjectPage(pid: string, $p: any): void {
 			A('div display:flex gap:$2 flex-wrap:wrap', () => {
 				S.button({ content: 'Create task', icon: plus, attrs: '.small', key: 'mod+shift+s', click: () => addTask(pid) });
 				if ($p.scratch) return;
+				S.button({ content: 'Chief', icon: crown, attrs: '.small .neutral', tooltip: 'Talk with the project’s chief about its tasks, by voice or typed', click: () => void route.go(pathTo(pid, 'chief')) });
 				S.button({ content: 'Open project directory', icon: folder, attrs: '.small .neutral', key: 'mod+shift+f', click: () => void route.go(pathTo(pid, 'base')) });
 				S.button({ content: 'Settings', icon: settings, attrs: '.small .neutral', click: () => projectSettingsDialog(pid, $p) });
 			});
