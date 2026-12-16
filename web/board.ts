@@ -4,7 +4,7 @@ import * as S from 'staffa';
 import { chevronsDown, funnel, gitCommitHorizontal, gitCommitVertical, plus, rocket, x } from 'staffa/icons.js';
 import { $state } from './conn.ts';
 import { deployProject, moveTask, taskMenuItems } from './task.ts';
-import { askOf, branchOf, busyAttrs, canMerge, cmd, COLUMNS, contextSlices, costText, drawContextRing, drawContextTip, drawLineCounts, drawLiveLink, drawTaskIcon, ELLIPSIS, isJob, isSchedule, keepsWork, mergeText, pathTo, phaseOrder, PHASE_ICONS, PHASE_LABELS, projectColor, requested, runText, scheduleText, taskActivity, taskTitle, waits, waitsForHuman, type Phase } from './util.ts';
+import { $narrow, askOf, branchOf, busyAttrs, canMerge, cmd, COLUMNS, contextSlices, costText, drawContextRing, drawContextTip, drawLineCounts, drawLiveLink, drawTaskIcon, ELLIPSIS, isJob, isSchedule, keepsWork, mergeText, pathTo, phaseOrder, PHASE_ICONS, PHASE_LABELS, projectColor, requested, runText, scheduleText, taskActivity, taskTitle, waits, waitsForHuman, type Phase } from './util.ts';
 
 /**
  * A board: a box per column, a card dropped anywhere in a box's body. It holds
@@ -80,13 +80,15 @@ export function drawBoard(pid: string | undefined, create: () => void): void {
 	const $cards = A.multiMap($state.projects, ($p: any, p: string) => p === pid || !pid
 		? Object.fromEntries(Object.entries($p.tasks ?? {}).filter(([, $t]) => !isJob($t)).map(([tid]) => [`${p}/${tid}`, { pid: p, tid }]))
 		: undefined);
-	A('div display:flex gap:$3 align-items:stretch overflow-x:auto h:100%', boardWidths, () => {
+	// A narrow window stacks the columns, each as tall as its cards, and the page scrolls.
+	const narrow = $narrow.on;
+	A(`div display:flex gap:$3 align-items:stretch ${narrow ? 'flex-direction:column' : 'overflow-x:auto h:100%'}`, boardWidths, () => {
 		for (const phase of COLUMNS) {
 			S.box({
-				attrs: 'w:var(--col) flex:none mt:0 min-height:14rem',
+				attrs: narrow ? 'mt:0' : 'w:var(--col) flex:none mt:0 min-height:14rem',
 				// min-height:0 lets the body shrink below its content, so it is the
 				// part that scrolls while the header stays put.
-				contentAttrs: 'flex:1 min-height:0 overflow-y:auto display:flex flex-direction:column',
+				contentAttrs: `display:flex flex-direction:column ${narrow ? '' : 'flex:1 min-height:0 overflow-y:auto'}`,
 				header: () => {
 					A('span display:inline-flex flex:none fg:$s-muted', () => PHASE_ICONS[phase]({ size: '1.1em' }));
 					A('text=', PHASE_LABELS[phase]);

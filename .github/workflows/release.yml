@@ -1,7 +1,8 @@
 # Builds the release binaries and attaches them to a GitHub release, whenever a
 # v* tag is pushed — which deploying TPS does (see deploy.sh). The assets are
 # named after `uname -s` and `uname -m`, so the README's curl line picks the
-# right one; macOS gets the dashboard, its daemons being on Linux hosts.
+# right one; macOS gets the dashboard, its daemons being on Linux hosts, and
+# so does Android: tps-android.apk, the app (see android/build.sh).
 name: Release
 on:
   push:
@@ -11,6 +12,12 @@ permissions:
 jobs:
   release:
     runs-on: ubuntu-latest
+    # The key the app is signed with: one of its own, kept in the repository's
+    # secrets, as an installed app only takes updates signed with the same key.
+    # Without it, the release goes without the app.
+    env:
+      ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+      ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -30,6 +37,14 @@ jobs:
               go build -trimpath -ldflags="-s -w -X github.com/vanviegen/tps/ui.Version=$GITHUB_REF_NAME" -o "dist/tps-$goos-$arch" .
           done
           ls -l dist
+      - name: Build the Android app
+        if: env.ANDROID_KEYSTORE_BASE64 != ''
+        run: |
+          set -e
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;36.1.0" "platforms;android-36" >/dev/null
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d >"$RUNNER_TEMP/tps.jks"
+          ANDROID_KEYSTORE="$RUNNER_TEMP/tps.jks" android/build.sh
+          cp android/build/tps.apk dist/tps-android.apk
       - name: Publish
         env:
           GH_TOKEN: ${{ github.token }}

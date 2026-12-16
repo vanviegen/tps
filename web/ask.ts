@@ -30,7 +30,7 @@ export function showAsk(hid: string): void {
 		S.form({
 			submit: () => { void cmd('answer', { hid, value: $form.value }); close(); },
 			content: () => {
-				A('p white-space:pre-wrap text=', ask.text);
+				A('p white-space:pre-wrap overflow-wrap:anywhere text=', ask.text);
 				if (ask.kind !== 'confirm') S.textline({ type: 'password', bind: A.ref($form, 'value') });
 			},
 			actions: () => S.button({ content: ask.kind === 'confirm' ? 'Connect' : 'Log in', type: 'submit' }),

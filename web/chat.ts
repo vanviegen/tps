@@ -2,12 +2,12 @@ import A from 'aberdeen';
 import * as route from 'aberdeen/route';
 import { Marked } from 'marked';
 import * as S from 'staffa';
-import { copy, copyCheck, gitFork, pencil, undo2 } from 'staffa/icons.js';
+import { gitFork, pencil, undo2 } from 'staffa/icons.js';
 import { ansiToHtml } from './ansi.ts';
 import { $state, chatLog } from './conn.ts';
 import { serviceDialog } from './services.ts';
 import { formatShell } from './shell.ts';
-import { cmd, ELLIPSIS, followBottom, hasWorkspace, isJob, pathTo, projectHost, taskTitle } from './util.ts';
+import { cmd, drawCopyButton, ELLIPSIS, followBottom, hasWorkspace, isJob, pathTo, projectHost, taskTitle } from './util.ts';
 
 const ESCAPES: Record<string, string> = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' };
 const escape = (text: string) => text.replace(/[&<>"]/g, c => ESCAPES[c]);
@@ -176,15 +176,7 @@ function drawMessage(attrs: string, text: string, edit?: () => void): void {
 		drawMarkdown(text);
 		A('div.tools', () => {
 			if (edit) S.iconButton({ icon: pencil, tooltip: 'Edit', attrs: '.small fg:$s-muted', click: edit });
-			const $done = A.proxy(false);
-			A(() => S.iconButton({
-				icon: $done.value ? copyCheck : copy, tooltip: 'Copy as markdown', attrs: '.small fg:$s-muted',
-				click: async () => {
-					await navigator.clipboard.writeText(text);
-					$done.value = true;
-					setTimeout(() => { $done.value = false; }, 1500);
-				},
-			}));
+			drawCopyButton(text, 'Copy as markdown');
 		});
 	});
 }

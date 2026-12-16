@@ -2,7 +2,8 @@
 // everything in their setup just works: ~/.ssh/config, agents, certificates,
 // ProxyJump, and an already open multiplexed session. Any login prompt ssh
 // raises (password, passphrase, unknown host key) is routed through
-// SSH_ASKPASS back to the UI, which shows it in the browser.
+// SSH_ASKPASS back to the UI, which shows it in the browser. Where there is
+// no ssh binary (Android), this one is its own (see Builtin).
 package sshx
 
 import (
@@ -49,10 +50,13 @@ func (c *Client) Host() string { return Host(c.dest) }
 
 func New(dest string, env func(run string) []string) *Client {
 	c := &Client{dest: dest, env: env, args: strings.Fields(dest)}
+	if Builtin { // it has no multiplexing to set up
+		return c
+	}
 	// Multiplex through the user's control socket when they have one
 	// configured (their live session is then reused); otherwise keep a
 	// master of our own so the host authenticates once, not per command.
-	out, _ := exec.Command("ssh", append([]string{"-G"}, c.args...)...).Output()
+	out, _ := sshCmd(append([]string{"-G"}, c.args...)...).Output()
 	if !controlPathSet(string(out)) {
 		home, _ := os.UserHomeDir()
 		dir := filepath.Join(home, ".local", "share", "tps", "ssh")
@@ -76,7 +80,7 @@ func controlPathSet(config string) bool {
 func (c *Client) command(args ...string) *exec.Cmd {
 	base := []string{"-o", "ServerAliveInterval=15", "-o", "ServerAliveCountMax=2", "-o", "ConnectTimeout=20"}
 	base = append(base, c.mux...)
-	cmd := exec.Command("ssh", append(base, args...)...)
+	cmd := sshCmd(append(base, args...)...)
 	run := make([]byte, 6)
 	_, _ = rand.Read(run)
 	cmd.Env = append(os.Environ(), c.env(hex.EncodeToString(run))...)

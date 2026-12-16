@@ -10,14 +10,15 @@
 # ports EXPOSE names are forwarded to it.
 #
 # TPS itself needs Go (the binary) and node (only to bundle the web UI); the
-# demo video (demo/video/) needs chromium and ffmpeg.
+# demo video (demo/video/) needs chromium and ffmpeg, and the Android app
+# (android/build.sh) a JDK and two pieces of the Android SDK.
 
 FROM docker.io/library/debian:bookworm-slim
 ENV DEBIAN_FRONTEND=noninteractive LANG=C.UTF-8
 RUN apt-get update && apt-get install -y --no-install-recommends \
       ca-certificates curl git sudo bash procps psmisc ripgrep less nano \
       openssh-client unzip zip xz-utils build-essential pkg-config python3 \
-      chromium fonts-dejavu-core ffmpeg \
+      chromium fonts-dejavu-core ffmpeg openjdk-17-jdk-headless \
     && rm -rf /var/lib/apt/lists/*
 # The docker CLI, with compose: TPS serves the task a docker socket (backed by
 # podman) for containers of its own, and the client is the image's to provide.
@@ -56,6 +57,13 @@ RUN arch="$(dpkg --print-architecture)" \
     && case "$arch" in amd64) narch=x64 ;; arm64) narch=arm64 ;; *) narch="$arch" ;; esac \
     && curl -fsSL "https://nodejs.org/dist/v${NODE_VERSION}/node-v${NODE_VERSION}-linux-${narch}.tar.xz" \
        | tar -C /usr/local --strip-components=1 -xJ
+# The Android SDK's build-tools (x86_64 only) and the platform the app is built against.
+ENV ANDROID_HOME=/opt/android-sdk
+RUN mkdir -p $ANDROID_HOME/build-tools $ANDROID_HOME/platforms && cd /tmp \
+    && curl -fsSLO https://dl.google.com/android/repository/build-tools_r36.1_linux.zip \
+    && unzip -q build-tools_r36.1_linux.zip && mv android-16 $ANDROID_HOME/build-tools/36.1.0 \
+    && curl -fsSLO https://dl.google.com/android/repository/platform-36_r02.zip \
+    && unzip -q platform-36_r02.zip -d $ANDROID_HOME/platforms && rm ./*.zip
 ENV PATH=/usr/local/go/bin:/usr/local/bin:/home/dev/go/bin:$PATH \
     GOPATH=/home/dev/go GOTOOLCHAIN=auto
 # Login shells (what the agent and VS Code terminals get) reset PATH from

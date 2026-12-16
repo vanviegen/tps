@@ -6,7 +6,7 @@ import { showAsk } from './ask.ts';
 import { $state } from './conn.ts';
 import { addProjectDialog, projectsOn, scratchOf } from './projects.ts';
 import { addTask } from './task.ts';
-import { cmd, destName, drawStrip, ELLIPSIS, hostIcon, hostName, hostPath, pathTo, shortDir } from './util.ts';
+import { cmd, destName, drawCopyButton, drawStrip, ELLIPSIS, hostIcon, hostName, hostPath, pathTo, shortDir } from './util.ts';
 
 /**
  * The hosts: the machines projects run on, this one and the ones reached over
@@ -319,6 +319,18 @@ async function removeHost(hid: string): Promise<void> {
 }
 
 /**
+ * The key the Android app logs in to hosts with (see sshx.Builtin), as it has
+ * no ~/.ssh of the user's to go by.
+ */
+function drawDeviceKey(key: string): void {
+	A('p rich=', 'TPS logs in with this device’s own key: add it to `~/.ssh/authorized_keys` on the host, or give it the password when it asks.');
+	A('div display:flex gap:$2 align-items:center', () => {
+		A('code flex:1 min-width:0 word-break:break-all user-select:all text=', key);
+		drawCopyButton(key, 'Copy');
+	});
+}
+
+/**
  * Adding a host: an ssh destination, and then its page, which is where its
  * projects are added. Connecting to it happens there, and so does the login
  * it may want.
@@ -335,8 +347,9 @@ export function addHostDialog(): void {
 				void route.go(hostPath(result.hid));
 			},
 			content: () => {
-				A('p rich=', 'A host you reach over SSH: `user@host`, or an alias from `~/.ssh/config` (options like `-p 2222` go in front). TPS installs its daemon there and adopts the projects it already has.');
+				A('p rich=', `A host you reach over SSH: \`user@host\`${$state.sshKey ? '' : ', or an alias from `~/.ssh/config`'} (options like \`-p 2222\` go in front). TPS installs its daemon there and adopts the projects it already has.`);
 				S.textline({ label: 'Host', placeholder: 'user@host', required: true, bind: A.ref($form, 'dest') });
+				if ($state.sshKey) drawDeviceKey($state.sshKey);
 			},
 			actions: () => S.button({ content: 'Add', icon: plus, type: 'submit' }),
 		});

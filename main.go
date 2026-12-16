@@ -3,9 +3,9 @@
 // relays to daemons; --daemon runs the workflow on a host, without a UI of its
 // own and outliving the one that started it, until nothing is running and no
 // dashboard is connected. The daemon runs on Linux only; on macOS the UI does
-// without one of its own, and reaches Linux hosts over SSH. --auto-start also
-// has the desktop start it at login, and --auto-update has it replace itself
-// by new releases.
+// without one of its own, and reaches Linux hosts over SSH, as it does in the
+// Android app (android/). --auto-start also has the desktop start it at
+// login, and --auto-update has it replace itself by new releases.
 package main
 
 import (
@@ -43,6 +43,10 @@ func main() {
 	// Invoked by ssh as its askpass program: `tps "<prompt>"`, with our socket in the environment.
 	if sock := os.Getenv("TPS_ASKPASS_SOCK"); sock != "" && len(os.Args) == 2 && !strings.HasPrefix(os.Args[1], "-") {
 		os.Exit(ui.Askpass(sock, os.Getenv("TPS_ASKPASS_HOST"), os.Getenv("TPS_ASKPASS_RUN"), os.Args[1]))
+	}
+	// The ssh this binary is where there is no other (see sshx.Builtin): `tps --ssh <ssh's arguments>`.
+	if len(os.Args) > 1 && os.Args[1] == "--ssh" {
+		os.Exit(sshx.Main(os.Args[2:], os.Stdin, os.Stdout, os.Stderr))
 	}
 	isDaemon := flag.Bool("daemon", false, "run as the daemon (the UI starts one when needed)")
 	port := flag.Int("port", 4820, "port for the web UI")

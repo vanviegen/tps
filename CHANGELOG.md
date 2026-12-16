@@ -3,6 +3,7 @@
 ## 0.7.0
 
 - A microphone in the chat composer dictates: what you say is transcribed (Deepgram Nova-3, through OpenRouter, at about $0.004 a minute) and put in where the cursor is. It shows on hosts with an OpenRouter management key, which makes a key of its own for it, without a budget.
+- TPS on a phone: an Android app (`tps-android.apk`, with each release) runs the dashboard and reaches your hosts over SSH with a key of its own, and narrow windows get a layout of their own: the sidebar folded, the board's columns stacked, and no VS Code.
 - Each task says whether its merge deploys ("On merge", beside "On review
   accept", also in the menu of a queued card), in place of the project's
   "Deploy after every merge", which becomes the default for its tasks.

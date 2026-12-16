@@ -10,7 +10,7 @@ import { drawDashboard, drawProjectCode, drawProjectPage } from './projects.ts';
 import { $ui, drawSidebar, SIDEBAR_CLOSED, SIDEBAR_OPEN } from './sidebar.ts';
 import { drawSplit, TASK_CODE_LEFT, WIDE_CODE_LEFT } from './split.ts';
 import { drawAgent, drawDonePanel, drawTaskCode, useTask } from './task.ts';
-import { cmd, hasWorkspace, isFinished, isJob, isSchedule, projectName, selection, taskTitle } from './util.ts';
+import { $narrow, cmd, hasWorkspace, isFinished, isJob, isSchedule, projectName, selection, taskTitle } from './util.ts';
 
 S.setDarkMode(true);
 route.interceptLinks();
@@ -77,6 +77,8 @@ A.insertGlobalCss({
 	body: 'p:0 h:100dvh min-height:0 overflow:hidden',
 });
 A(() => { A.cssVars.sidew = $ui.collapsed ? SIDEBAR_CLOSED : SIDEBAR_OPEN; });
+// A narrow window starts out with the sidebar folded; it can still be unfolded.
+A(() => { if ($narrow.on) $ui.collapsed = true; });
 // What the browser draws itself (a drop-down's list, scrollbars) follows the theme too.
 A(() => { document.documentElement.style.colorScheme = S.getDarkMode() ? 'dark' : 'light'; });
 
@@ -102,7 +104,9 @@ function drawMain(): void {
 		if (!pid) return drawWide(drawDashboard);
 		const $p = $state.projects[pid];
 		if (!$p) return drawWide(() => S.box({ header: 'Unknown project', content: 'This project is not in the list (anymore).' }));
-		if (tid === 'base') return drawProjectCode(pid, $p, WIDE_CODE_LEFT);
+		if (tid === 'base') return $narrow.on
+			? drawWide(() => S.box({ header: 'Project directory', content: 'VS Code needs a wider window.' }))
+			: drawProjectCode(pid, $p, WIDE_CODE_LEFT);
 		if (!tid) return drawWide(() => drawProjectPage(pid, $p));
 		const $t = $p.tasks?.[tid];
 		if (!$t) return drawWide(() => S.box({ header: 'Unknown task', content: 'This task is not in the project (anymore).' }));
@@ -124,9 +128,7 @@ function drawTaskView(pid: string, tid: string, $t: any): void {
 	// Its own scope: watching restarts the chat stream, so it must not be torn
 	// down and set up again every time the task changes phase.
 	A(() => useTask(pid, tid));
-	drawSplit(() => {
-		drawAgent(pid, tid, $t);
-	}, () => {
+	const drawSide = () => {
 		A(() => {
 			// A job's workspace is made when it runs (see isJob).
 			if (isJob($t) && !hasWorkspace($t)) return S.box({ header: taskTitle($t), content: 'Nothing to show: its workspace is made afresh whenever it runs.' });
@@ -137,9 +139,18 @@ function drawTaskView(pid: string, tid: string, $t: any): void {
 			// Finished or kept in Plan, there is nothing left to open — once the
 			// workspace is gone, which takes a moment; until then it is still worth showing.
 			if ((isFinished($t) || $t.phase === 'muted') && !hasWorkspace($t)) return drawDonePanel(pid, tid, $t);
-			drawTaskCode(pid, tid, $t, TASK_CODE_LEFT);
+			if (!$narrow.on) drawTaskCode(pid, tid, $t, TASK_CODE_LEFT);
 		});
-	});
+	};
+	// A narrow window has no room for VS Code: the rest goes under the chat.
+	if ($narrow.on) {
+		A('div display:flex flex-direction:column gap:$3 flex:1 min-width:0 p:$3 overflow:hidden', () => {
+			drawAgent(pid, tid, $t);
+			A('div flex:none max-height:50% overflow:auto', drawSide);
+		});
+		return;
+	}
+	drawSplit(() => drawAgent(pid, tid, $t), drawSide);
 }
 
 // --- the rest of the app ---

@@ -1,7 +1,7 @@
 import A from 'aberdeen';
 import * as route from 'aberdeen/route';
 import * as S from 'staffa';
-import { check, circle, folderGit2, gitMerge, globe, hourglass, listTodo, monitor, rocket, scanEye, server, sparkles, user } from 'staffa/icons.js';
+import { check, circle, copy, copyCheck, folderGit2, gitMerge, globe, hourglass, listTodo, monitor, rocket, scanEye, server, sparkles, user } from 'staffa/icons.js';
 import { bot } from './bot.ts';
 import { $state, send } from './conn.ts';
 
@@ -101,8 +101,30 @@ export function projectName($p: any): string {
 	return $p.scratch ? `scratch at ${hostName($p.host)}` : $p.name ?? '';
 }
 
+/** A button that copies text to the clipboard, ticked for a moment after. */
+export function drawCopyButton(text: string, tooltip: string): void {
+	const $done = A.proxy(false);
+	A(() => S.iconButton({
+		icon: $done.value ? copyCheck : copy, tooltip, attrs: '.small fg:$s-muted',
+		click: async () => {
+			await navigator.clipboard.writeText(text);
+			$done.value = true;
+			setTimeout(() => { $done.value = false; }, 1500);
+		},
+	}));
+}
+
 /** Attrs for text that must stay on one line, cut off with an ellipsis. */
 export const ELLIPSIS = 'white-space:nowrap overflow:hidden text-overflow:ellipsis';
+
+/**
+ * Whether the window is too narrow for the board's columns side by side, or
+ * for VS Code beside the chat: a phone's, say. It then shows neither VS Code
+ * nor the wide sidebar, and stacks the columns.
+ */
+const narrowQuery = matchMedia('(max-width: 900px)');
+export const $narrow = A.proxy({ on: narrowQuery.matches });
+narrowQuery.addEventListener('change', e => { $narrow.on = e.matches; });
 
 /**
  * The accents a project may wear (the daemon hands a new project one of them

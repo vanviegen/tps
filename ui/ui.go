@@ -25,6 +25,7 @@ import (
 	"github.com/coder/websocket"
 	"github.com/vanviegen/tps/daemon"
 	"github.com/vanviegen/tps/hub"
+	"github.com/vanviegen/tps/sshx"
 )
 
 type Options struct {
@@ -68,6 +69,15 @@ func Run(o Options) error {
 	var err error
 	if u.askpass, err = u.startAskpass(); err != nil {
 		return err
+	}
+	// The builtin ssh logs in with the device's own key, which the dashboard
+	// shows for the hosts to accept.
+	if sshx.Builtin {
+		key, err := sshx.DeviceKey()
+		if err != nil {
+			return err
+		}
+		u.hub.Set([]string{"sshKey"}, key)
 	}
 	u.registerCmds()
 	u.hub.OnWatch = u.onWatch
