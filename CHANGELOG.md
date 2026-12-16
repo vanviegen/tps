@@ -38,7 +38,7 @@
   `.tps-summary.md` rather than in the chat, its message being the status
   line alone, and keeps it up to date through
   the review rounds: you are shown it once, when the work reaches you, as one
-  account of what came of it all. The reviewer reads it too, so it knows the
+  account of what came of it all, not of the rounds it took. The reviewer reads it too, so it knows the
   agent's reasons before asking for something else.
 - Agents no longer hard-wrap the markdown they write.
 - The automated review runs no tests of its own: it reads the output of those
@@ -69,7 +69,9 @@
   — its save point, its summary, the review — instead of cutting that off
   and reporting the agent interrupted; a message to a task being merged
   (answering an ask of its test, say) hands it back to the agent, taking it
-  out of the merge queue rather than holding up the merges behind it.
+  out of the merge queue rather than holding up the merges behind it;
+  putting a task back to a save point right after a turn no longer fails
+  now and then on git's index lock.
 
 ## 0.6.0
 

@@ -395,7 +395,10 @@ func (t *Task) revert(chat chatPoint, work *chatPoint, upTo []byte, prompt strin
 	// truncation, and would keep the memory this is undoing besides.
 	t.stopAgent()
 	if work != nil {
-		if err := t.checkoutStep(t.repoDir(), work.Mark.Commit); err != nil {
+		t.cloneMu.Lock() // a refreshChanges reading the tree would hold git's index lock
+		err := t.checkoutStep(t.repoDir(), work.Mark.Commit)
+		t.cloneMu.Unlock()
+		if err != nil {
 			return err
 		}
 	}
